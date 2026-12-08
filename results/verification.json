@@ -122,10 +122,10 @@
  {
   "id": 11,
   "name": "Knee reaction force: distal (shank+foot) vs proximal (body+thigh) balance [N]",
-  "value": 17.186491630447108,
-  "tolerance": 2.0,
-  "passed": false,
-  "note": "second finite difference of thigh CoM; independent of the knee_reaction() derivation"
+  "value": 6.394884621840902e-14,
+  "tolerance": 1e-06,
+  "passed": true,
+  "note": "thigh CoM acceleration from thigh kinematics; knee_reaction() uses only shank/foot kinematics and the ground force"
  },
  {
   "id": 12,

@@ -222,8 +222,8 @@ def page_stage1():
     for a, b in [('position', 'knee_angle'), ('knee_velocity', 'knee_accel'), ('knee_torque', 'grf'),
                  ('knee_reaction', 'power'), ('work', 'energy')]:
         c1, c2 = st.columns(2)
-        c1.plotly_chart(figs[a], use_container_width=True); c2.plotly_chart(figs[b], use_container_width=True)
-    st.plotly_chart(figs['torque_speed'], use_container_width=True)
+        c1.plotly_chart(figs[a], width='stretch'); c2.plotly_chart(figs[b], width='stretch')
+    st.plotly_chart(figs['torque_speed'], width='stretch')
     st.download_button('Export Stage 1 time history (CSV)', df.to_csv(index=False), f'stage1_{case}.csv')
     if st.button('Animate this Stage 1 motion'):
         with st.spinner('Rendering animation...'):
@@ -254,10 +254,10 @@ def page_studies():
     c1, c2 = st.columns(2)
     c1.plotly_chart(px.line(d, x='drop_stroke', y='peak_torque_Nm', color='touchdown_height', markers=True,
                             labels=dict(drop_stroke='planned stroke [m]', peak_torque_Nm='peak knee torque [Nm]', touchdown_height='touchdown z [m]'),
-                            title='Peak knee torque vs planned stroke'), use_container_width=True)
+                            title='Peak knee torque vs planned stroke'), width='stretch')
     c2.plotly_chart(px.line(d, x='drop_stroke', y='min_hip_height_m', color='touchdown_height', markers=True,
                             labels=dict(drop_stroke='planned stroke [m]', min_hip_height_m='minimum hip height [m]'),
-                            title='Actual minimum hip height (dynamic stopping distance)'), use_container_width=True)
+                            title='Actual minimum hip height (dynamic stopping distance)'), width='stretch')
     st.caption('Planned stroke is not the dynamic stopping distance: the impact transient adds 5-10 mm. Rows with '
                'penetration flags exceed the 10 mm pad-compression limit (Hertz small-strain validity).')
     st.dataframe(d[['touchdown_height', 'drop_stroke', 'peak_torque_Nm', 'peak_speed_rad_s', 'peak_ground_force_N', 'min_hip_height_m',
@@ -266,13 +266,13 @@ def page_studies():
     d = sw[(sw.study == 'contact') & sw.valid]
     c1, c2 = st.columns(2)
     c1.plotly_chart(px.line(d, x='ground_stiffness', y='peak_ground_force_N', color='ground_damping', log_x=True, markers=True,
-                            title='Peak ground force vs contact stiffness'), use_container_width=True)
+                            title='Peak ground force vs contact stiffness'), width='stretch')
     c2.plotly_chart(px.line(d, x='ground_stiffness', y='peak_torque_Nm', color='ground_damping', log_x=True, markers=True,
-                            title='Peak knee torque vs contact stiffness'), use_container_width=True)
+                            title='Peak knee torque vs contact stiffness'), width='stretch')
     rs = load_csv('sweeps/contact_restitution.csv')
     if rs is not None:
         st.plotly_chart(px.line(rs, x='damping', y='restitution', color='stiffness', line_dash='impact_velocity', markers=True,
-                                title='Effective coefficient of restitution of the contact law (3.5 kg point mass)'), use_container_width=True)
+                                title='Effective coefficient of restitution of the contact law (3.5 kg point mass)'), width='stretch')
     st.subheader('Hip posture strategy')
     d = sw[(sw.study == 'hip')].copy()
     d['posture'] = np.where(d.hip_mode == 'fixed', 'fixed α=' + d.fixed_hip_angle.astype(str), 'foot under hip')
@@ -281,16 +281,16 @@ def page_studies():
     st.subheader('Friction (drop)')
     d = sw[(sw.study == 'friction') & sw.valid]
     st.plotly_chart(px.line(d, x='friction', y='peak_torque_Nm', color='hip_mode', markers=True, title='Peak knee torque vs friction coefficient'),
-                    use_container_width=True)
+                    width='stretch')
     st.subheader('Hopping cadence (stance compression and touchdown height)')
     d = sw[(sw.study == 'hop_cadence')]
     st.dataframe(d[['touchdown_height', 'hop_stroke', 'valid', 'hop_requirement_met', 'hop_frequency_Hz', 'peak_torque_Nm', 'rms_torque_Nm',
                     'peak_speed_rad_s', 'positive_work_J', 'absorbed_work_J', 'constraint_violations']].round(3), hide_index=True)
     c1, c2 = st.columns(2)
     c1.plotly_chart(px.scatter(d, x='hop_frequency_Hz', y='peak_torque_Nm', color='touchdown_height', size='hop_stroke',
-                               title='Hop cadence vs peak torque (feasibility map)'), use_container_width=True)
+                               title='Hop cadence vs peak torque (feasibility map)'), width='stretch')
     c2.plotly_chart(px.scatter(d, x='hop_frequency_Hz', y='rms_torque_Nm', color='touchdown_height', size='hop_stroke',
-                               title='Hop cadence vs RMS torque'), use_container_width=True)
+                               title='Hop cadence vs RMS torque'), width='stretch')
     leg = load_json('stage1/summary.json') or {}
     if 'drop_legacy' in leg:
         st.subheader('Rejected legacy strategy (time-scheduled knee prescription)')
@@ -344,6 +344,12 @@ def page_stage2():
                         'spring designed for 1.5× motor peak torque.')
             st.dataframe(summary_table(res), hide_index=True)
             show_series('A_QDD', 'A_SEA_k300')
+            anim = ROOT / 'results' / 'animations'
+            gifs = sorted(anim.glob('qdd_vs_sea_*.gif')) if anim.exists() else []
+            if gifs:
+                st.subheader('Pre-rendered animations: QDD (left) vs SEA k = 300 (right)')
+                pick = st.selectbox('Test', [g.stem.replace('qdd_vs_sea_', '') for g in gifs], key='anim_pick')
+                st.image(str(anim / f'qdd_vs_sea_{pick}.gif'))
     with tabB:
         res = load_json('stage2/comparison_B.json')
         if res:
@@ -370,7 +376,7 @@ def summary_table(res):
             if case == 'drop':
                 row.update(drop_ok=m.get('landing_success'), drop_peak_tau=m['peak_knee_torque_Nm'], drop_peak_GRF=m['peak_ground_force_N'],
                            drop_impact_GRF_20ms=m.get('impact_force_20ms_N'), drop_Isat_s=m['current_saturation_time_s'],
-                           drop_min_hip=m['min_hip_height_m'])
+                           drop_min_hip=m['min_hip_height_m'], drop_recovered_10mm=m.get('recovered_within_10mm'))
             if case == 'hop':
                 row.update(hop_ok=m.get('hop_requirement_met'), hop_valid=m.get('max_consecutive_valid_hops'), hop_peak_tau=m['peak_knee_torque_Nm'],
                            hop_rms_I=m['rms_current_A'], hop_E_per_hop=m.get('steady_electrical_energy_per_hop_J'),
@@ -402,7 +408,7 @@ def show_series(qdd_label, sea_label):
     for i in range(0, len(keys), 2):
         c = st.columns(2)
         for j, k in enumerate(keys[i:i + 2]):
-            c[j].plotly_chart(figs[k], use_container_width=True, key=f'{qdd_label}{case}{k}')
+            c[j].plotly_chart(figs[k], width='stretch', key=f'{qdd_label}{case}{k}')
 
 
 def stage2_interactive():
@@ -436,14 +442,14 @@ def stage2_interactive():
         ref = load_csv(f'stage1/{case}.csv') if mode == 'foot_under_hip' else None
         figs = vz.compare_figures({'QDD': dq, 'SEA': ds}, ref)
         for i, kf in enumerate(figs):
-            st.plotly_chart(figs[kf], use_container_width=True, key=f'int{kf}')
+            st.plotly_chart(figs[kf], width='stretch', key=f'int{kf}')
         cap = {}
         cap.update(vz.capability_curve(pq, 'QDD capability'))
         st.plotly_chart(vz.torque_speed(dq.rename(columns={'motor_w_out': 'knee_w_'}).assign(knee_w=dq.knee_w), 'QDD operating points vs capability', cap),
-                        use_container_width=True)
+                        width='stretch')
         cap = vz.capability_curve(ps, 'SEA motor capability')
         st.plotly_chart(vz.torque_speed(ds.assign(knee_w=ds.motor_w_out, knee_torque=ds.spring_torque), 'SEA gearbox-output operating points vs capability', cap),
-                        use_container_width=True)
+                        width='stretch')
         c1, c2 = st.columns(2)
         c1.download_button('Export QDD CSV', dq.to_csv(index=False), f'qdd_{case}.csv')
         c2.download_button('Export SEA CSV', ds.to_csv(index=False), f'sea_{case}.csv')

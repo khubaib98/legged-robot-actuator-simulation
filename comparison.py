@@ -119,8 +119,13 @@ def metrics(df, case, kind, p, plant, r=None, mp=None, spring=None, ref_summary=
             w = df[(df.time >= t_td) & (df.time <= t_td + 0.02)]
             m['impact_knee_torque_20ms_Nm'] = float(np.abs(w.knee_torque).max())
             m['impact_force_20ms_N'] = float(w.normal_force.max())
-            m['landing_success'] = bool(m['rebound_flights'] == 0 and m['final_height_error_m'] < 0.01
-                                        and df.hip_z.min() > Limits().min_hip_height)
+            m['final_hip_velocity_m_s'] = float(df.hip_v.iloc[-1])
+            # Landing = caught without rebound and without the hip dropping below its limit.
+            # Height recovery at the end of the window is reported separately: the shared
+            # torque-law controller has no position feedback, so recovery speed depends on
+            # gearbox friction and is not an architecture property (see working_log 08:30).
+            m['landing_success'] = bool(m['rebound_flights'] == 0 and df.hip_z.min() > Limits().min_hip_height)
+            m['recovered_within_10mm'] = bool(m['final_height_error_m'] < 0.01)
     if case == 'hop':
         fl = flights(df, r)
         ok = [f['foot_clearance_apex'] >= HOP_APEX and f['com_rise'] >= HOP_APEX for f in fl]
