@@ -1,0 +1,202 @@
+[
+ {
+  "id": 1,
+  "name": "Forward/inverse kinematic consistency (foot height after IK)",
+  "value": 9.357792318809288e-14,
+  "tolerance": 1e-09,
+  "passed": true,
+  "note": "m"
+ },
+ {
+  "id": 2,
+  "name": "Analytical vs finite-difference Jacobians/derivatives",
+  "value": 9.128115274759097e-10,
+  "tolerance": 1e-05,
+  "passed": true,
+  "note": ""
+ },
+ {
+  "id": 3,
+  "name": "Symbolic (SymPy Lagrangian) vs implemented M, c, g: max |diff|",
+  "value": 1.7763568394002505e-15,
+  "tolerance": 1e-10,
+  "passed": true,
+  "note": "random configurations, 3 coordinates (z, alpha, q)"
+ },
+ {
+  "id": 4,
+  "name": "Mass matrix symmetry max |M - M^T|",
+  "value": 0.0,
+  "tolerance": 1e-14,
+  "passed": true,
+  "note": ""
+ },
+ {
+  "id": 5,
+  "name": "Mass matrix positive definite: min eigenvalue",
+  "value": 0.0008112645582236608,
+  "tolerance": ">0",
+  "passed": true,
+  "note": "kg or kg m^2"
+ },
+ {
+  "id": 6,
+  "name": "Gravity vector = gradient of potential energy",
+  "value": 1.2803056392840517e-09,
+  "tolerance": 1e-06,
+  "passed": true,
+  "note": "N or Nm"
+ },
+ {
+  "id": "7a",
+  "name": "Free-fall duration to touchdown [s] (analytical 0.2473)",
+  "value": 0.24730968340352918,
+  "tolerance": 1e-06,
+  "passed": true,
+  "note": "analytical 0.24731 s"
+ },
+ {
+  "id": "7b",
+  "name": "Impact hip velocity [m/s] (analytical 2.426)",
+  "value": 2.4261079924224664,
+  "tolerance": 1e-05,
+  "passed": true,
+  "note": "analytical 2.42611 m/s"
+ },
+ {
+  "id": "7c",
+  "name": "Released energy m g h [J] (analytical 10.30)",
+  "value": 10.3005,
+  "tolerance": 0.01,
+  "passed": true,
+  "note": ""
+ },
+ {
+  "id": "7d",
+  "name": "Momentum before impact [kg m/s] (analytical 8.49)",
+  "value": 8.491377973478633,
+  "tolerance": 0.01,
+  "passed": true,
+  "note": ""
+ },
+ {
+  "id": 8,
+  "name": "Knee torque during fixed-posture free fall max |tau| [Nm]",
+  "value": 0.0,
+  "tolerance": 1e-06,
+  "passed": true,
+  "note": ""
+ },
+ {
+  "id": "9a",
+  "name": "Static crouch torque, fixed hip 0.65 rad [Nm] (brief benchmark 7.37)",
+  "value": 7.373093300844538,
+  "tolerance": 0.01,
+  "passed": true,
+  "note": "delta0 = 3.742 mm"
+ },
+ {
+  "id": "9b",
+  "name": "Crouch simulation torque vs analytical equilibrium (foot under hip) [Nm]",
+  "value": 5.231370892033738e-13,
+  "tolerance": 1e-06,
+  "passed": true,
+  "note": "analytical 6.4322 Nm"
+ },
+ {
+  "id": "9c",
+  "name": "Fixed-hip crouch: hand formula (m L2 - A) g |sin beta| vs model [Nm]",
+  "value": 8.881784197001252e-16,
+  "tolerance": 1e-09,
+  "passed": true,
+  "note": ""
+ },
+ {
+  "id": 10,
+  "name": "System CoM vertical force balance max residual [N]",
+  "value": 0.32814493941607026,
+  "tolerance": 1.0,
+  "passed": true,
+  "note": "finite-difference CoM acceleration vs ground force; residual is dominated by differentiation error"
+ },
+ {
+  "id": 11,
+  "name": "Knee reaction force: distal (shank+foot) vs proximal (body+thigh) balance [N]",
+  "value": 17.186491630447108,
+  "tolerance": 2.0,
+  "passed": false,
+  "note": "second finite difference of thigh CoM; independent of the knee_reaction() derivation"
+ },
+ {
+  "id": 12,
+  "name": "Unilateral contact: min Fn and max Fn while airborne [N]",
+  "value": -0.0,
+  "tolerance": 1e-09,
+  "passed": true,
+  "note": ""
+ },
+ {
+  "id": 13,
+  "name": "Energy conservation, conservative system (bounce on elastic contact) max drift [J]",
+  "value": 9.85522774499259e-10,
+  "tolerance": 0.0001,
+  "passed": true,
+  "note": "initial energy 13.847 J; contact potential 0.4 k delta^2.5"
+ },
+ {
+  "id": "14-drop",
+  "name": "Work-energy balance (drop): max |dE - W| / max|W|",
+  "value": 5.719262160002388e-06,
+  "tolerance": 0.01,
+  "passed": true,
+  "note": "abs 0.0001 J; trapezoidal integration on the output grid (contact potential stored in Pc work: 0.515 J max)"
+ },
+ {
+  "id": "14-hop",
+  "name": "Work-energy balance (hop): max |dE - W| / max|W|",
+  "value": 0.00023234204913431548,
+  "tolerance": 0.01,
+  "passed": true,
+  "note": "abs 0.0017 J; trapezoidal integration on the output grid (contact potential stored in Pc work: 0.317 J max)"
+ },
+ {
+  "id": 15,
+  "name": "Solver tolerance convergence: default rtol 1e-8 vs 1e-10, peak torque & GRF rel. diff",
+  "value": 9.942788238988257e-07,
+  "tolerance": 0.001,
+  "passed": true,
+  "note": "{\"1e-06\": [25.1896, 145.157], \"1e-08\": [25.1896, 145.174], \"1e-10\": [25.1897, 145.174]}"
+ },
+ {
+  "id": 16,
+  "name": "Time-resolution sensitivity: max_step 5e-4 vs 1e-4 s, peak torque rel. diff",
+  "value": 6.720306852512977e-07,
+  "tolerance": 0.002,
+  "passed": true,
+  "note": "{\"0.002\": 25.1896, \"0.0005\": 25.1896, \"0.0001\": 25.1897}"
+ },
+ {
+  "id": "17a",
+  "name": "Open-loop forward replay of Stage 1 torque (0-0.45 s): max hip / knee error",
+  "value": 3.692695440093985e-06,
+  "tolerance": 0.002,
+  "passed": true,
+  "note": "hip 0.001 mm, knee 0.0000 rad (open loop through impact, interpolated torque)"
+ },
+ {
+  "id": "17b",
+  "name": "Prescribed-knee inverse dynamics on the realised motion: hip error [m], torque RMS diff [Nm]",
+  "value": 9.62589538663905e-06,
+  "tolerance": 0.001,
+  "passed": true,
+  "note": "hip 0.010 mm, torque RMS 0.006 Nm"
+ },
+ {
+  "id": 18,
+  "name": "Contact transitions: max Fn at first/last contact sample [N]",
+  "value": 0.005903730981823097,
+  "tolerance": 5.0,
+  "passed": true,
+  "note": "17 transitions; Hunt-Crossley force starts from zero (delta^1.5)"
+ }
+]

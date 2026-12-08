@@ -1,0 +1,193 @@
+"""Isaac Sim model of the rail-constrained single leg (NOT EXECUTED in this repository's
+environment: no GPU / Isaac Sim installation was available. See isaac_sim/README.md).
+
+Target: Isaac Sim 5.x standalone Python (python.sh). APIs used:
+  * isaacsim.SimulationApp                          (standalone launcher)
+  * isaacsim.core.api.World                         (physics stepping)
+  * isaacsim.core.prims.Articulation                (joint state / efforts; Prims class
+                                                     recommended over SingleArticulation)
+  * pxr.UsdGeom / UsdPhysics / PhysxSchema          (model construction, USD physics schema)
+Check every call against the documentation of the installed version before relying on
+results; the 'core' API family is marked deprecated in Isaac Sim 6.x docs.
+
+Model
+  world --(prismatic Z, passive)--> body (3.0 kg)
+  body  --(revolute, hip, stiff position drive = ideal hip actuator)--> thigh
+  thigh --(revolute, knee, effort controlled)--> shank (+ rigid foot sphere, r = 0.02 m)
+Masses, CoMs and inertias follow config.Robot exactly. The knee actuator mass is part of
+the 3.0 kg body (no double counting). QDD reflected inertia is applied as knee joint
+ARMATURE and is therefore NOT added again in the torque law; for SEA the motor-side
+state is integrated in this script (semi-implicit Euler at the physics rate).
+
+Run:
+  ./python.sh isaac_sim/leg_isaac.py --case drop --actuator QDD --out isaac_sim/out
+"""
+import argparse
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--case', choices=['drop', 'hop', 'crouch'], default='drop')
+parser.add_argument('--actuator', choices=['ideal', 'QDD', 'SEA'], default='ideal')
+parser.add_argument('--candidate', default='AK70-9_V3_KV60')
+parser.add_argument('--stiffness', type=float, default=300.0)
+parser.add_argument('--dt', type=float, default=1.0 / 2000.0)
+parser.add_argument('--duration', type=float, default=None)
+parser.add_argument('--out', default=str(ROOT / 'isaac_sim' / 'out'))
+parser.add_argument('--headless', action='store_true', default=True)
+args = parser.parse_args()
+
+from isaacsim import SimulationApp  # noqa: E402  (must be created before other omni imports)
+app = SimulationApp({'headless': args.headless})
+
+import numpy as np                                  # noqa: E402
+import pandas as pd                                 # noqa: E402
+from pxr import Gf, UsdGeom, UsdPhysics, PhysxSchema, Sdf  # noqa: E402
+from isaacsim.core.api import World                 # noqa: E402
+from isaacsim.core.prims import Articulation        # noqa: E402
+
+from config import Robot, DROP_CLEARANCE            # noqa: E402
+from physics import hip_map, knee_for_hip_height, static_crouch   # noqa: E402
+import inverse_dynamics as s1                       # noqa: E402
+
+r = Robot()
+world = World(physics_dt=args.dt, rendering_dt=args.dt * 20, stage_units_in_meters=1.0)
+stage = world.stage
+world.scene.add_default_ground_plane()
+
+L1, L2, rf = r.thigh_length, r.shank_length, r.foot_radius
+
+
+def rigid(path, mass, com, inertia_diag, shape=None):
+    xf = UsdGeom.Xform.Define(stage, path)
+    prim = xf.GetPrim()
+    UsdPhysics.RigidBodyAPI.Apply(prim)
+    m = UsdPhysics.MassAPI.Apply(prim)
+    m.CreateMassAttr(mass)
+    m.CreateCenterOfMassAttr(Gf.Vec3f(*com))
+    m.CreateDiagonalInertiaAttr(Gf.Vec3f(*inertia_diag))
+    return prim
+
+
+# Planar model in the x-z plane; joints rotate about the world Y axis. A positive
+# rotation about +Y moves a downward (-Z) link towards -X, the OPPOSITE of physics.py
+# (positive angle rotates a downward link towards +x). Joint angles, velocities and
+# efforts are therefore converted with SIGN = -1 everywhere below.
+SIGN = -1.0
+small = 1e-6  # out-of-plane inertias are irrelevant in a planar motion; keep them small but positive
+body = rigid('/World/leg/body', r.body_mass, (0, 0, 0), (small, small, small))
+thigh = rigid('/World/leg/thigh', r.thigh_mass, (0, 0, -r.thigh_com), (small, r.thigh_inertia, small))
+m_d = r.shank_mass + r.foot_mass
+c_d = (r.shank_mass * r.shank_com + r.foot_mass * L2) / m_d          # composite CoM from knee
+I_d = (r.shank_inertia + r.foot_inertia + r.shank_mass * (r.shank_com - c_d) ** 2
+       + r.foot_mass * (L2 - c_d) ** 2)                                # about composite CoM
+shank = rigid('/World/leg/shank', m_d, (0, 0, -c_d), (small, I_d, small))
+foot = UsdGeom.Sphere.Define(stage, '/World/leg/shank/foot')
+foot.CreateRadiusAttr(rf)
+foot.AddTranslateOp().Set(Gf.Vec3f(0, 0, -L2))
+UsdPhysics.CollisionAPI.Apply(foot.GetPrim())
+
+# compliant contact roughly equivalent to the Hunt-Crossley pad (linearised at the static load)
+mat = UsdPhysics.MaterialAPI.Apply(foot.GetPrim())
+mat.CreateStaticFrictionAttr(r.friction); mat.CreateDynamicFrictionAttr(r.friction); mat.CreateRestitutionAttr(0.0)
+pmat = PhysxSchema.PhysxMaterialAPI.Apply(foot.GetPrim())
+delta0 = (r.total_mass * r.gravity / r.ground_stiffness) ** (2 / 3)
+k_lin = 1.5 * r.ground_stiffness * np.sqrt(delta0)
+pmat.CreateCompliantContactStiffnessAttr(float(k_lin))
+pmat.CreateCompliantContactDampingAttr(float(r.ground_damping * k_lin * delta0))
+
+# joints
+rail = UsdPhysics.PrismaticJoint.Define(stage, '/World/leg/rail')
+rail.CreateAxisAttr('Z'); rail.CreateBody1Rel().SetTargets([body.GetPath()])  # body0 empty = world
+# hip joint location = body origin; the body Xform is placed at the initial hip height below
+hip = UsdPhysics.RevoluteJoint.Define(stage, '/World/leg/hip')
+hip.CreateAxisAttr('Y'); hip.CreateBody0Rel().SetTargets([body.GetPath()]); hip.CreateBody1Rel().SetTargets([thigh.GetPath()])
+knee = UsdPhysics.RevoluteJoint.Define(stage, '/World/leg/knee')
+knee.CreateAxisAttr('Y'); knee.CreateBody0Rel().SetTargets([thigh.GetPath()]); knee.CreateBody1Rel().SetTargets([shank.GetPath()])
+knee.CreateLocalPos0Attr(Gf.Vec3f(0, 0, -L1)); knee.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
+hip_drive = UsdPhysics.DriveAPI.Apply(hip.GetPrim(), 'angular')
+hip_drive.CreateStiffnessAttr(1e6); hip_drive.CreateDampingAttr(1e3)   # ideal (stiff) hip
+UsdPhysics.DriveAPI.Apply(knee.GetPrim(), 'angular').CreateStiffnessAttr(0.0)
+UsdPhysics.ArticulationRootAPI.Apply(stage.GetPrimAtPath('/World/leg'))
+
+# QDD: reflected rotor + gearbox inertia as joint armature (counted ONCE)
+plant_p = None
+if args.actuator in ('QDD', 'SEA'):
+    from comparison import design
+    plant_p, _ = design(args.actuator, args.candidate, args.stiffness if args.actuator == 'SEA' else None)
+    if args.actuator == 'QDD':
+        PhysxSchema.PhysxJointAPI.Apply(knee.GetPrim()).CreateArmatureAttr(float(plant_p['reflected_inertia']))
+
+leg = Articulation(prim_paths_expr='/World/leg', name='leg')
+world.scene.add(leg)
+world.reset()
+
+# NOTE: USD revolute angles are in degrees for drive targets; Articulation joint states are radians.
+names = leg.dof_names
+i_rail, i_hip, i_knee = (names.index(n) for n in ('rail', 'hip', 'knee'))
+
+mp = s1.MotionParams()
+q_td = knee_for_hip_height(mp.touchdown_height, r)
+if args.case == 'drop':
+    z0, q0 = mp.touchdown_height + DROP_CLEARANCE, q_td
+    duration = args.duration or 1.5
+elif args.case == 'crouch':
+    eq = static_crouch(mp.crouch_height, r); z0, q0 = mp.crouch_height, eq['q']; duration = args.duration or 60.0
+else:
+    eq = static_crouch(mp.touchdown_height - mp.hop_stroke, r); z0, q0 = mp.touchdown_height - mp.hop_stroke, eq['q']; duration = args.duration or 6.0
+pos = np.zeros((1, len(names))); pos[0, i_rail] = z0; pos[0, i_hip] = SIGN * hip_map(q0, r)[0]; pos[0, i_knee] = SIGN * q0
+leg.set_joint_positions(pos)
+
+# The same event-based motion laws as the Python reference, evaluated on Isaac states.
+from actuators import qdd_plant, sea_plant  # noqa: E402
+plant = None
+if args.actuator == 'QDD':
+    plant = qdd_plant(plant_p)
+elif args.actuator == 'SEA':
+    plant = sea_plant(plant_p, args.stiffness)
+sea_x = q0; sea_dx = 0.0
+
+phase, P = ('flight', dict(t0=0.0, q_hold=q0)) if args.case == 'drop' else ('hold', dict(t0=0.0, z_hold=z0, freq=mp.hold_frequency, ramp=0.0))
+rows = []
+steps = int(duration / args.dt)
+prev_vcom = None
+for k in range(steps):
+    t = k * args.dt
+    qpos = leg.get_joint_positions()[0]; qvel = leg.get_joint_velocities()[0]
+    z, q, dz, dq = qpos[i_rail], SIGN * qpos[i_knee], qvel[i_rail], SIGN * qvel[i_knee]
+    s = np.array([z, q, dz, dq])
+    # simple phase machine for the drop (hop logic: see inverse_dynamics.simulate_hop)
+    clearance = z - L1 * np.cos(hip_map(q, r)[0]) - L2 * np.cos(hip_map(q, r)[0] + q) - rf
+    if args.case == 'drop' and phase == 'flight' and clearance <= 0:
+        phase, P = 'compress', dict(t0=t, z_stop=mp.touchdown_height - mp.drop_stroke, ramp=mp.force_ramp)
+    elif args.case == 'drop' and phase == 'compress' and dz > -0.02:
+        phase, P = 'recover', dict(t0=t, z_hold=mp.stand_height, freq=mp.recover_frequency, ramp=0.0)
+    tau_d, qdd = s1.control(t, s, phase, P, r)
+    if plant is None:
+        tau = tau_d
+    elif args.actuator == 'QDD':
+        info = plant['info'](t, np.r_[s, 25.0], tau_d, qdd, r)
+        tau = info['tau_knee']           # inertia is in the joint armature
+    else:
+        info = plant['info'](t, np.r_[s, sea_x, sea_dx, 25.0], tau_d, qdd, r)
+        tau = info['tau_knee']
+        sea_dx += (info['tau_gear'] - tau) / plant_p['reflected_inertia'] * args.dt
+        sea_x += sea_dx * args.dt
+    eff = np.zeros((1, len(names))); eff[0, i_knee] = SIGN * tau
+    leg.set_joint_efforts(eff)
+    # ideal hip: position target follows the posture law alpha = h(q) (drive target in degrees)
+    hip_drive.CreateTargetPositionAttr().Set(float(np.degrees(SIGN * hip_map(q, r)[0])))
+    world.step(render=False)
+    rows.append(dict(time=t, phase=phase, hip_z=z, hip_v=dz, knee_q=q, knee_w=dq, knee_torque=tau, foot_clearance=clearance))
+
+df = pd.DataFrame(rows)
+# ground force from whole-system momentum balance (independent of PhysX contact reporting)
+m = r.total_mass
+df['normal_force_momentum'] = m * np.gradient(df.hip_v, df.time) + m * r.gravity  # body-dominated estimate
+out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
+df.to_csv(out / f'isaac_{args.case}_{args.actuator}.csv', index=False)
+print('wrote', out / f'isaac_{args.case}_{args.actuator}.csv')
+app.close()

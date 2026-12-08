@@ -1,0 +1,147 @@
+{
+  "_readme": "Raw manufacturer values exactly as published (units as printed). Conversions to simulation inputs are done in actuators.convert_candidate() and documented in THEORY.md section 6. Retrieved 2026-12-08 unless noted. 'status' follows ASSUMPTIONS.md: PUBLISHED / DERIVED / ASSUMED / UNKNOWN.",
+  "candidates": [
+    {
+      "id": "AK80-9_V3_KV100",
+      "maker": "CubeMars (T-Motor)",
+      "type": "integrated QDD module (motor + 9:1 planetary + FOC driver)",
+      "url": "https://www.cubemars.com/product/ak80-9-v3-0-robotic-actuator.html",
+      "section": "Product page, 'Specification' table",
+      "raw": {
+        "rated_voltage": [48, "V"], "peak_torque": [22, "Nm"], "rated_torque": [9, "Nm"],
+        "peak_current": [28, "ADC"], "rated_current": [12, "ADC"], "rated_speed": [390, "rpm"],
+        "no_load_speed": [570, "rpm"], "kv": [100, "rpm/V"], "kt": [0.095, "Nm/A"], "ke": [10, "V/krpm"],
+        "phase_to_phase_resistance": [160, "mOhm"], "phase_to_phase_inductance": [116, "uH"],
+        "rotor_inertia": [1118.3238, "g cm^2"], "ratio": [9, "-"], "back_drive": [0.51, "Nm"],
+        "backlash": [15, "arcmin"], "pole_pairs": [21, "-"], "winding": ["Delta", "-"],
+        "mass": [490, "g"], "encoders": [1, "16-bit magnetic, motor side"],
+        "ambient": ["-20 to 50", "degC"], "temperature_sensor": ["NTC MF51B 103F3950", "-"]
+      },
+      "notes": "Kt 0.095 Nm/A is inconsistent with peak torque/(ratio*peak current) = 0.087 Nm/A; current convention (ADC) not defined. No thermal resistance or capacitance published."
+    },
+    {
+      "id": "AK70-9_V3_KV60",
+      "maker": "CubeMars (T-Motor)",
+      "type": "integrated QDD module (motor + 9:1 planetary + FOC driver, dual encoder)",
+      "url": "https://www.cubemars.com/product/ak70-9-v3-0-kv60-robotic-actuator.html",
+      "section": "Product page, specification table (stored copy retrieved 2026-10-26)",
+      "raw": {
+        "rated_voltage": [48, "V"], "peak_torque": [29.2, "Nm"], "rated_torque": [8.5, "Nm"],
+        "peak_current": [23.8, "ADC"], "rated_current": [6.25, "ADC"], "rated_speed": [260, "rpm"],
+        "no_load_speed": [320, "rpm"], "kv": [60, "rpm/V"], "kt": [0.159, "Nm/A"], "ke": [16.7, "V/krpm"],
+        "phase_to_phase_resistance": [475, "mOhm"], "phase_to_phase_inductance": [408, "uH"],
+        "rotor_inertia": [866.307, "g cm^2"], "ratio": [9, "-"], "back_drive": [0.8, "Nm"],
+        "backlash": [18, "arcmin"], "pole_pairs": [21, "-"], "winding": ["Delta", "-"],
+        "mass": [540, "g"], "encoders": [2, "21-bit magnetic, motor and output side"],
+        "ambient": ["-20 to 50", "degC"]
+      },
+      "notes": "Output-side encoder included (useful for SEA deflection sensing only if placed after the spring; here it is before). Rated torque 8.5 Nm is below the 9 Nm of AK80-9 despite higher peak."
+    },
+    {
+      "id": "AK80-8_KV60",
+      "maker": "CubeMars (T-Motor)",
+      "type": "integrated QDD module (motor + 8:1 planetary + FOC driver, dual encoder)",
+      "url": "https://www.cubemars.com/product/ak80-8-kv60-robotic-actuator.html",
+      "section": "Product page, specification table (stored copy retrieved 2026-10-26)",
+      "raw": {
+        "rated_voltage": [48, "V"], "peak_torque": [25, "Nm"], "rated_torque": [10, "Nm"],
+        "peak_current": [21, "A"], "rated_current": [6.9, "A"], "rated_speed": [243, "rpm"],
+        "no_load_speed": [360, "rpm"], "kv": [60, "rpm/V"], "kt": [0.199, "Nm/A"], "ke": [19.8, "V/krpm"],
+        "phase_to_phase_resistance": [430, "mOhm"], "phase_to_phase_inductance": [214, "uH"],
+        "rotor_inertia": [1232.6191, "g cm^2"], "ratio": [8, "-"], "back_drive": [0.75, "Nm"],
+        "backlash": [0.38, "deg"], "pole_pairs": [21, "-"], "winding": ["Star", "-"],
+        "mass": [570, "g"], "encoders": [2, "14-bit motor, 15-bit output"]
+      },
+      "notes": "Category listing gives 575 g; 575 g is used (conservative)."
+    },
+    {
+      "id": "AK70-10_KV100",
+      "maker": "CubeMars (T-Motor)",
+      "type": "integrated QDD module (motor + 10:1 planetary + FOC driver)",
+      "url": "https://www.cubemars.com/product/ak70-10-kv100-robotic-actuator.html",
+      "section": "Product page, specification table (stored copy retrieved 2026-10-27)",
+      "raw": {
+        "rated_voltage": [48, "V"], "peak_torque": [24.8, "Nm"], "rated_torque": [8.3, "Nm"],
+        "peak_current": [23.2, "ADC"], "rated_current": [7.2, "ADC"], "rated_speed": [310, "rpm at 48 V"],
+        "no_load_speed": [480, "rpm (page also lists 240/480)"], "kv": [100, "rpm/V"], "kt": [0.123, "Nm/A"], "ke": [11.2, "V/krpm"],
+        "phase_to_phase_resistance": [272, "mOhm"], "phase_to_phase_inductance": [113, "uH"],
+        "rotor_inertia": [753.4788, "g cm^2"], "ratio": [10, "-"], "back_drive": [0.48, "Nm"],
+        "backlash": [0.2, "deg"], "pole_pairs": [21, "-"], "winding": ["Delta", "-"],
+        "mass": [621, "g"], "encoders": [1, "14-bit magnetic"]
+      },
+      "notes": "Page internally inconsistent on no-load speed."
+    },
+    {
+      "id": "AK60-39_V3_KV80",
+      "maker": "CubeMars (T-Motor)",
+      "type": "integrated high-ratio module (39:1) - not quasi-direct-drive",
+      "url": "https://www.cubemars.com/product/ak60-39-v3-0-kv80-robotic-actuator.html",
+      "section": "Product page, specification table",
+      "raw": {
+        "rated_voltage": [48, "V"], "peak_torque": [72, "Nm"], "rated_torque": [24, "Nm"],
+        "peak_current": [17, "ADC"], "rated_current": [4.5, "ADC"], "rated_speed": [70, "rpm"],
+        "no_load_speed": [98, "rpm"], "kv": [80, "rpm/V"], "kt": [0.12, "Nm/A"], "ke": [12.5, "V/krpm"],
+        "phase_to_phase_resistance": [600, "mOhm"], "phase_to_phase_inductance": [670, "uH"],
+        "rotor_inertia": [305, "g cm^2"], "ratio": [39, "-"], "back_drive": [1.4, "Nm"],
+        "backlash": [15, "arcmin"], "pole_pairs": [14, "-"], "winding": ["Star", "-"],
+        "mass": [750, "g"], "encoders": [2, "21-bit magnetic"]
+      },
+      "notes": "Included as the high-ratio motor option for an SEA (high-ratio drives normally need series elasticity for force control and impact tolerance)."
+    },
+    {
+      "id": "AK10-9_V3_KV60",
+      "maker": "CubeMars (T-Motor)",
+      "type": "integrated QDD module (9:1)",
+      "url": "https://www.cubemars.com/categorys/ak-series-robotic-actuator",
+      "section": "AK series category listing",
+      "raw": {"peak_torque": [53, "Nm"], "rated_torque": [18, "Nm"], "no_load_speed": [320, "rpm"], "mass": [940, "g"], "ratio": [9, "-"]},
+      "notes": "Screened out: module mass alone exceeds the 0.80 kg limit. Full electrical data not retrieved."
+    },
+    {
+      "id": "GO-M8010-6",
+      "maker": "Unitree",
+      "type": "integrated QDD module (6.33:1)",
+      "url": "https://unitree.com/go1/motor",
+      "section": "Product page specification list",
+      "raw": {"peak_torque": [23.7, "Nm"], "max_speed": [30, "rad/s at 24 VDC"], "voltage_range": ["12-30", "VDC (24 recommended)"],
+              "mass": [530, "g"], "ratio": [6.33, "-"], "max_current": [40, "A"], "kt_output": [0.63895, "Nm/A"]},
+      "notes": "Screened out: not rated for the 48 V bus (12-30 VDC); a DC-DC stage would add mass and losses. Resistance and inertia not published."
+    },
+    {
+      "id": "HEBI_X8-9",
+      "maker": "HEBI Robotics",
+      "type": "integrated series elastic actuator (motor + gear train + spring + sensing)",
+      "url": "https://www.docsdev.hebi.us/resources/datasheets/X-SeriesDatasheet.pdf",
+      "section": "X-Series datasheet (updated 2019-06-25)",
+      "raw": {"continuous_torque": [8, "Nm"], "peak_torque": [20, "Nm"], "max_speed": [30, "rpm"], "mass": [475, "g"], "voltage": ["24-48", "VDC"]},
+      "notes": "Screened out: 30 rpm (3.1 rad/s) is far below the 10-15 rad/s knee speeds required. Spring stiffness not published."
+    },
+    {
+      "id": "HEBI_X8-16",
+      "maker": "HEBI Robotics",
+      "type": "integrated series elastic actuator",
+      "url": "https://www.docsdev.hebi.us/resources/datasheets/X-SeriesDatasheet.pdf",
+      "section": "X-Series datasheet (updated 2019-06-25)",
+      "raw": {"continuous_torque": [16, "Nm"], "peak_torque": [38, "Nm"], "max_speed": [15, "rpm"], "mass": [490, "g"], "voltage": ["24-48", "VDC"]},
+      "notes": "Screened out: 15 rpm (1.6 rad/s) speed."
+    },
+    {
+      "id": "HEBI_X8-3",
+      "maker": "HEBI Robotics",
+      "type": "integrated series elastic actuator",
+      "url": "https://www.docsdev.hebi.us/resources/datasheets/X-SeriesDatasheet.pdf",
+      "section": "X-Series datasheet (updated 2019-06-25)",
+      "raw": {"continuous_torque": [3, "Nm"], "peak_torque": [7, "Nm"], "max_speed": [84, "rpm"], "mass": [455, "g"], "voltage": ["24-48", "VDC"]},
+      "notes": "Screened out: 7 Nm peak torque and 8.8 rad/s speed are both insufficient."
+    }
+  ],
+  "sea_spring_material": {
+    "id": "maraging_steel_planar_torsion_spring",
+    "status": "ASSUMED design, material values are typical handbook values",
+    "density": [8000, "kg/m^3"], "youngs_modulus": [190e9, "Pa"], "allowable_stress": [900e6, "Pa", "about 0.5 x yield of maraging 300 for fatigue margin"],
+    "energy_utilisation": [0.15, "-", "fraction of the ideal uniform-stress strain energy that a planar spiral/flexure spring achieves; swept 0.08-0.3"],
+    "fixed_overhead_mass": [0.070, "kg", "second (output) absolute encoder ~10 g + spring carrier, output bearing and fasteners ~60 g"],
+    "reference": "Planar torsion spring SEA concept: Lagoda et al., BioRob 2010 (https://research.utwente.nl/en/publications/design-of-an-electric-series-elastic-actuated-joint-for-robotic-g/)"
+  },
+  "mounting_overhead_mass": [0.030, "kg", "ASSUMED bracket/fasteners to mount the module at the hip and connect the 1:1 linkage"]
+}
