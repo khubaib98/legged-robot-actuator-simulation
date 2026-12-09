@@ -1,26 +1,34 @@
-function results = stage1_knee(make_gifs)
-%STAGE1_KNEE  Stage 1 (actuator-independent) knee requirements for the
-%rail-constrained single leg: drop, continuous hops and 60 s crouch.
+function results = stage1_knee(make_gifs, k_spring)
+%STAGE1_KNEE  Knee actuator study for the rail-constrained single leg:
+%drop from 0.30 m, continuous hops and a 60 s crouch at 0.18 m.
 %
-%   results = stage1_knee        solves the three cases, plots knee torque,
-%                                knee speed and ground reaction force, and
-%                                plays an animation of each case.
-%   results = stage1_knee(true)  also writes the animations to GIF files
-%                                (stage1_drop.gif, stage1_hop.gif, stage1_crouch.gif).
+%   results = stage1_knee            Stage 1 + Stage 2, plots, animations
+%   results = stage1_knee(true)      also writes the Stage 1 animations to GIF
+%   results = stage1_knee(false, k)  SEA spring stiffness k [Nm/rad] (default 300)
 %
-%   The knee is an ideal torque source (no motor, gearbox or spring). The
-%   hip is an ideal actuator that keeps the foot rolling under the hip.
-%   Ground contact is a compliant Hunt-Crossley sphere-on-plane model.
+%   STAGE 1 (actuator-independent). The knee is an ideal torque source.
+%   Plots: required knee torque, knee angular velocity and ground reaction
+%   force for the three cases, then an animation of each case.
+%
+%   STAGE 2 (QDD vs SEA). The same motion laws request a knee torque; a real
+%   actuator built from the CubeMars AK70-9 V3 KV60 (9:1) delivers it:
+%     QDD : motor -> gearbox -> knee. Rotor inertia reflected to the knee,
+%           current limited by min(40 A, 23.8 A) and by the 48 V bus.
+%     SEA : motor -> gearbox -> torsion spring k -> knee. Torque loop on the
+%           spring deflection (30 Hz, damping 0.7), same current/voltage limits.
+%   Plots: actual knee torque, requested knee torque, ground reaction force,
+%   operating points against the motor torque-speed envelope, and RMS torque
+%   against the continuous (rated) torque.
 %
 %   Model summary
 %     Coordinates u = [z, alpha, q]: hip height, thigh angle from the
 %     downward vertical, relative knee angle (q < 0 = flexed). beta = alpha+q.
-%     Hip posture law alpha = h(q) from the rolling constraint
-%         L1 sin(alpha) + L2 sin(beta) + rf*beta = 0.
+%     The hip is an ideal actuator following alpha = h(q), the rolling
+%     constraint L1 sin(alpha) + L2 sin(beta) + rf*beta = 0 (foot under hip).
 %     Lagrange equations  M(u) u'' + c(u,u') + g(u) = [0; tau_hip; tau_knee] + J'F
-%     reduced to the two free coordinates [z, q].
-%     The knee torque in each phase comes from inverse dynamics of a simple
-%     motion law:
+%     reduced to the two free coordinates [z, q]. Ground contact is a
+%     compliant Hunt-Crossley sphere-on-plane model with friction.
+%     Requested knee torque in each phase = inverse dynamics of a motion law:
 %       flight   : hold the touchdown knee posture
 %       compress : constant deceleration that stops the body 0.12 m (drop)
 %                  or 0.08 m (hop) below touchdown
@@ -28,60 +36,148 @@ function results = stage1_knee(make_gifs)
 %       recover / hold : critically damped return to a set hip height
 %
 %   Written for MATLAB R2019b or later (also runs in GNU Octave 8+).
-%   Mirrors the Python model in the repository (physics.py, inverse_dynamics.py).
+%   Mirrors the Python model in the repository (physics.py,
+%   inverse_dynamics.py, actuators.py).
 
 if nargin < 1, make_gifs = false; end
+if nargin < 2, k_spring = 300; end
 
 r = robot_params();
 mp = motion_params();
-
-fprintf('Stage 1: solving drop...\n');   drop   = simulate_drop(r, mp);
-fprintf('Stage 1: solving hops...\n');   hop    = simulate_hop(r, mp);
-fprintf('Stage 1: solving crouch...\n'); crouch = simulate_crouch(r, mp);
-
-cases = {drop, hop, crouch};
 names = {'Drop from 0.30 m', 'Continuous hops', 'Crouch at 0.18 m for 60 s'};
-for k = 1:3
-    cases{k} = outputs(cases{k}, r);
-end
-results = struct('drop', cases{1}, 'hop', cases{2}, 'crouch', cases{3});
 
-% ---------------------------------------------------------------- summary
-fprintf('\n%-28s %12s %12s %12s\n', 'Case', 'peak tau', 'peak |w|', 'peak GRF');
+%% ------------------------------------------------------------ STAGE 1
+fprintf('Stage 1 (ideal knee): solving drop, hops, crouch...\n');
+S1 = solve_cases(r, mp);
+results.stage1 = cell2struct(S1(:), {'drop'; 'hop'; 'crouch'});
+
+fprintf('\n%-28s %12s %12s %12s\n', 'Stage 1 case', 'peak tau', 'peak |w|', 'peak GRF');
 fprintf('%-28s %12s %12s %12s\n', '', '[Nm]', '[rad/s]', '[N]');
 for k = 1:3
-    o = cases{k};
+    o = S1{k};
     fprintf('%-28s %12.2f %12.2f %12.1f\n', names{k}, max(abs(o.tau)), max(abs(o.dq)), max(o.Fn));
 end
 fprintf('Crouch static knee torque (analytical): %.2f Nm\n', abs(static_crouch(mp.crouch_height, r).tau_knee));
-[apex, rise] = hop_flights(cases{2});
+[apex, rise] = hop_flights(S1{2});
 fprintf('Hops: %d flights, foot apex [m]: %s\n', numel(apex), mat2str(round(apex*1000)/1000));
 fprintf('      CoM rise after liftoff [m]:  %s\n', mat2str(round(rise*1000)/1000));
 
-% ---------------------------------------------------------------- plots
 qty   = {'tau', 'dq', 'Fn'};
 ylab  = {'Knee torque [Nm]', 'Knee angular velocity [rad/s]', 'Ground reaction force [N]'};
-ttl   = {'Required knee torque', 'Knee angular velocity', 'Vertical ground reaction force'};
+ttl   = {'Stage 1: required knee torque', 'Stage 1: knee angular velocity', 'Stage 1: vertical ground reaction force'};
 for j = 1:3
     figure('Name', ttl{j}, 'Color', 'w');
     for k = 1:3
-        o = cases{k};
+        o = S1{k};
         subplot(3, 1, k);
         plot(o.t, o.(qty{j}), 'LineWidth', 1.2); grid on;
         ylabel(ylab{j}); title(sprintf('%s: %s', ttl{j}, names{k}));
-        if k == 3, xlim([0 2]); end   % crouch is static after the first second
-        if k == 3, xlabel('Time [s]  (crouch: first 2 s of 60 s shown)'); end
+        if k == 3, xlim([0 2]); xlabel('Time [s]  (crouch: first 2 s of 60 s shown)'); end
     end
 end
 
-% ---------------------------------------------------------------- animations
+%% ------------------------------------------------------------ STAGE 2
+kinds = {'QDD', 'SEA'};
+S2 = cell(2, 3); acts = cell(1, 2);
+for a = 1:2
+    acts{a} = actuator_params(kinds{a}, k_spring);
+    mp2 = mp; mp2.act = acts{a};
+    fprintf('\nStage 2 (%s, %s): solving drop, hops, crouch...\n', kinds{a}, acts{a}.name);
+    S2(a, :) = solve_cases(r, mp2);
+end
+results.stage2.QDD = cell2struct(S2(1, :)', {'drop'; 'hop'; 'crouch'});
+results.stage2.SEA = cell2struct(S2(2, :)', {'drop'; 'hop'; 'crouch'});
+act = acts{1};
+
+fprintf('\nStage 2 summary (AK70-9 V3 KV60, SEA k = %g Nm/rad; rated torque %.1f Nm, current limit %.1f A)\n', ...
+        k_spring, act.tau_rated, act.Imax);
+fprintf('%-28s %-4s %10s %10s %10s %10s %10s %10s\n', 'Case', '', 'pk req', 'pk act', 'RMS act', 'pk GRF', 'pk |i|', 't at Imax');
+fprintf('%-28s %-4s %10s %10s %10s %10s %10s %10s\n', '', '', '[Nm]', '[Nm]', '[Nm]', '[N]', '[A]', '[ms]');
+for k = 1:3
+    for a = 1:2
+        o = S2{a, k};
+        tsat = 1000 * trapz(o.t, double(abs(o.i) >= act.Imax - 1e-6));
+        fprintf('%-28s %-4s %10.2f %10.2f %10.2f %10.1f %10.2f %10.1f\n', names{k}, kinds{a}, ...
+                max(abs(o.tau)), max(abs(o.tau_act)), rms_t(o.t, o.tau_act), max(o.Fn), max(abs(o.i)), tsat);
+    end
+end
+for a = 1:2
+    [apex, rise] = hop_flights(S2{a, 2});
+    nok = sum(apex >= 0.10 & rise >= 0.10);
+    fprintf('%s hops: %d flights, %d with foot apex and CoM rise >= 0.10 m\n', kinds{a}, numel(apex), nok);
+end
+o = S2{1, 3};
+T = o.t(end) - o.t(1);   % time-weighted averages (solver steps are not uniform)
+fprintf('QDD crouch: mean current %.2f A vs rated %.2f A; mean copper loss %.1f W\n', ...
+        trapz(o.t, abs(o.i))/T, act.i_rated, 1.5*act.R*trapz(o.t, o.i.^2)/T);
+
+col = {[0 0.45 0.74], [0.85 0.33 0.10]};
+ttl2 = {'Stage 2: actual knee torque', 'Stage 2: requested knee torque', 'Stage 2: vertical ground reaction force'};
+fld  = {'tau_act', 'tau', 'Fn'};
+ylb2 = {'Knee torque [Nm]', 'Knee torque [Nm]', 'Ground reaction force [N]'};
+for j = 1:3
+    figure('Name', ttl2{j}, 'Color', 'w');
+    for k = 1:3
+        subplot(3, 1, k); hold on; grid on;
+        h = [];
+        for a = 1:2
+            o = S2{a, k};
+            h = [h, plot(o.t, o.(fld{j}), 'Color', col{a}, 'LineWidth', 1.2)]; %#ok<AGROW>
+        end
+        lg = {'QDD', sprintf('SEA (k = %g Nm/rad)', k_spring)};
+        if j == 2   % Stage 1 requirement as reference
+            h = [h, plot(S1{k}.t, S1{k}.tau, 'k--', 'LineWidth', 0.8)]; %#ok<AGROW>
+            lg{end+1} = 'Stage 1 (ideal knee)'; %#ok<AGROW>
+        end
+        legend(h, lg, 'Location', 'best');
+        ylabel(ylb2{j}); title(sprintf('%s: %s', ttl2{j}, names{k}));
+        if k == 3, xlim([0 2]); xlabel('Time [s]  (crouch: first 2 s of 60 s shown)'); end
+    end
+end
+
+% operating points vs the motor torque-speed envelope (gearbox output side)
+[we, te] = envelope(act);
+figure('Name', 'Stage 2: operating points vs AK70-9 envelope', 'Color', 'w');
+mk = {'.', '.', '.'}; ccol = {[0.85 0.1 0.1], [0.1 0.6 0.1], [0.2 0.2 0.8]};
+for a = 1:2
+    subplot(1, 2, a); hold on; grid on;
+    h = plot(we, te, 'k-', 'LineWidth', 1.5);
+    h = [h, plot([0 max(we)], act.tau_rated*[1 1], 'k:', 'LineWidth', 1.2)];
+    for k = 1:3
+        o = S2{a, k};
+        h = [h, plot(abs(o.w_out), abs(o.tau_act), mk{k}, 'Color', ccol{k}, 'MarkerSize', 6)]; %#ok<AGROW>
+    end
+    legend(h, [{'Peak envelope, motoring (current + 48 V limits)', 'Rated (continuous) torque'}, names], 'Location', 'southoutside');
+    xlabel('Gearbox output speed |\omega| [rad/s]'); ylabel('Knee torque |\tau| [Nm]');
+    title(sprintf('%s: operating points', kinds{a}));
+    axis([0 max(we)*1.05 0 max(te)*1.25]);
+end
+
+% RMS torque vs continuous rating
+R = zeros(3, 2);
+for k = 1:3, for a = 1:2, R(k, a) = rms_t(S2{a, k}.t, S2{a, k}.tau_act); end, end
+figure('Name', 'Stage 2: RMS torque vs continuous rating', 'Color', 'w'); hold on; grid on;
+bar(R);
+plot([0.5 3.5], act.tau_rated*[1 1], 'k--', 'LineWidth', 1.5);
+set(gca, 'XTick', 1:3, 'XTickLabel', {'Drop (1.5 s)', 'Hops (~4.5 s)', 'Crouch (60 s)'});
+ylabel('RMS knee torque [Nm]');
+legend({'QDD', sprintf('SEA (k = %g)', k_spring), sprintf('Rated torque %.1f Nm', act.tau_rated)}, 'Location', 'northwest');
+title({'RMS knee torque vs continuous (rated) torque', ...
+       'Only the 60 s crouch is long enough for the rating to apply directly'});
+
+%% ------------------------------------------------------------ animations (Stage 1)
 gifnames = {'stage1_drop.gif', 'stage1_hop.gif', 'stage1_crouch.gif'};
 speed = [0.25, 0.5, 6];          % playback speed (slow motion for impacts)
 for k = 1:3
     out = '';
     if make_gifs, out = gifnames{k}; end
-    animate_case(cases{k}, r, names{k}, speed(k), out);
+    animate_case(S1{k}, r, names{k}, speed(k), out);
 end
+end
+
+function C = solve_cases(r, mp)
+C = {simulate_drop(r, mp), simulate_hop(r, mp), simulate_crouch(r, mp)};
+for k = 1:3, C{k} = outputs(C{k}, r, mp); end
 end
 
 %% ======================================================================
@@ -128,6 +224,7 @@ mp.crouch_height    = 0.18;   % CLIENT hip height [m]
 mp.crouch_duration  = 60;     % CLIENT duration [s]
 mp.hold_freq        = 3.0;    % crouch hold law natural frequency [Hz]
 mp.max_accel        = 60;     % cap on planned body acceleration [m/s^2]
+mp.act = actuator_params('ideal');
 end
 
 %% ======================================================================
@@ -240,8 +337,10 @@ rz = con.Q(1) - c(1) - g(1);
 rq = con.Q(3) - c(3) - g(3);
 end
 
-function [zdd, qdd, con] = forward_accel(z, q, dz, dq, tau, r)
+function [zdd, qdd, con] = forward_accel(z, q, dz, dq, tau, r, J_extra)
+% J_extra: inertia rigidly geared to the knee (QDD reflected rotor inertia)
 [R, rz, rq, con] = reduced(z, q, dz, dq, r);
+if nargin > 6, R(2,2) = R(2,2) + J_extra; end
 acc = R \ [rz; rq + tau];
 zdd = acc(1); qdd = acc(2);
 end
@@ -253,7 +352,7 @@ zdd = (rz - R(1,2)*qdd) / R(1,1);
 tau = R(2,:)*[zdd; qdd] - rq;
 end
 
-function tau = stance_torque(z, q, dz, dq, zdd_d, r)
+function [tau, qdd] = stance_torque(z, q, dz, dq, zdd_d, r)
 % Rigid-foot inverse dynamics: the commanded body acceleration fixes qdd via
 % z = z_foot + l(q); the torque uses the ground force the rigid model expects,
 % so an impact is resisted only by inertia (no knowledge of the pad force).
@@ -269,7 +368,7 @@ Qq = con.Jz(3)*Fn + con.Jx(3)*Fx;
 tau = R(2,:)*acc + cg_q - Qq;
 end
 
-function tau = flight_torque(z, q, dz, dq, qr, wr, ar, r)
+function [tau, qdd] = flight_torque(z, q, dz, dq, qr, wr, ar, r)
 wn = 60;
 qdd = ar + wn^2*(qr - q) + 2*wn*(wr - dq);
 tau = inverse_knee(z, q, dz, dq, qdd, r);
@@ -284,7 +383,9 @@ p = polyval(cf, s); v = polyval(polyder(cf), s); a = polyval(polyder(polyder(cf)
 if t > T, p = p1; v = 0; a = 0; end
 end
 
-function tau = control(t, s, phase, P, r, mp)
+function [tau, qdd] = control(t, s, phase, P, r, mp)
+% tau: requested knee torque; qdd: knee acceleration the law expects
+% (used by the actuators as an inertia feed-forward)
 z = s(1); q = s(2); dz = s(3); dq = s(4); g0 = r.g;
 switch phase
     case {'flight', 'lift', 'fall'}
@@ -293,7 +394,7 @@ switch phase
         else
             qr = P.q_hold; wr = 0; ar = 0;
         end
-        tau = flight_torque(z, q, dz, dq, qr, wr, ar, r);
+        [tau, qdd] = flight_torque(z, q, dz, dq, qr, wr, ar, r);
         return
 end
 ramp = 1;
@@ -309,13 +410,119 @@ switch phase
         wn = 2*pi*P.freq;
         a = wn^2*(P.z_hold - z) - 2*wn*dz;
 end
-tau = stance_torque(z, q, dz, dq, -g0 + ramp*(a + g0), r);
+[tau, qdd] = stance_torque(z, q, dz, dq, -g0 + ramp*(a + g0), r);
 end
 
 function ds = rhs(t, s, phase, P, r, mp)
-tau = control(t, s, phase, P, r, mp);
-[zdd, qdd] = forward_accel(s(1), s(2), s(3), s(4), tau, r);
-ds = [s(3); s(4); zdd; qdd];
+[tau_req, qdd_ff] = control(t, s, phase, P, r, mp);
+a = actuator(s, tau_req, qdd_ff, mp.act);
+[zdd, qdd] = forward_accel(s(1), s(2), s(3), s(4), a.tau_knee, r, a.J_knee);
+ds = [s(3); s(4); zdd; qdd; a.dx_extra];
+end
+
+%% ======================================================================
+%% Actuators (Stage 2)
+%% ======================================================================
+function act = actuator_params(kind, k_spring)
+% kind: 'ideal' (Stage 1), 'QDD' or 'SEA'. Motor: CubeMars AK70-9 V3 KV60.
+% PUBLISHED values: cubemars.com product page (spec table). Others as marked.
+act.kind = kind;
+act.crouch_step = 0.02;
+if strcmp(kind, 'ideal'), return; end
+act.crouch_step = 0.05;      % crouch is quasi-static; stiff solver below
+act.name = 'AK70-9 V3 KV60';
+N = 9;              % PUBLISHED gear ratio
+tau_pk = 29.2;      % PUBLISHED peak torque [Nm]
+i_pk = 23.8;        % PUBLISHED peak current [A]
+act.tau_rated = 8.5;% PUBLISHED rated (continuous) torque [Nm]
+act.i_rated = 6.25; % PUBLISHED rated current [A]
+act.tau_pk = tau_pk;
+act.tbd = 0.8;      % PUBLISHED back-drive torque [Nm]
+act.eta = 0.90;     % ASSUMED gearbox efficiency
+act.N = N;
+act.kt = (tau_pk + act.tbd) / (act.eta * N * i_pk);  % DERIVED, calibrated to the peak point
+act.ke = act.kt / 1.5;                                % DERIVED (FOC peak-current convention)
+act.R = 0.475 / 2;  % DERIVED from PUBLISHED 475 mOhm line-to-line
+Jm = 866.307e-7;    % PUBLISHED rotor inertia 866.307 g cm^2
+act.J = N^2 * Jm + 2e-5;            % reflected inertia + ASSUMED output inertia [kg m^2]
+act.Imax = min(40, i_pk);           % CLIENT 40 A cap or motor peak, whichever is lower
+act.vmax = 48 / sqrt(3);            % CLIENT 48 V bus, max phase voltage amplitude
+act.wf = 0.05;                      % friction smoothing speed [rad/s]
+act.k_eff = N * act.kt * act.eta;   % nominal output torque per amp
+if strcmp(kind, 'SEA')
+    act.k = k_spring;               % spring stiffness [Nm/rad]
+    act.bs = 0.02;                  % ASSUMED spring damping [Nm s/rad]
+    act.dmax = 1.5 * tau_pk / k_spring;  % spring sized for 1.5 x motor peak torque
+    wc = 2*pi*30;                   % torque-loop bandwidth target 30 Hz
+    act.K = max(act.J*wc^2/act.k - 1, 0);
+    wcl = sqrt((1 + act.K)*act.k/act.J);
+    act.B = 2*0.7*act.J*wcl;        % damping ratio 0.7
+end
+end
+
+function x0 = actuator_init(s, r, act)
+x0 = [];
+if strcmp(act.kind, 'SEA')
+    % spring pre-deflected to carry the static knee torque
+    tau0 = inverse_knee(s(1), s(2), 0, 0, 0, r);
+    x0 = [s(2) + tau0/act.k; 0];
+end
+end
+
+function [i, v] = drive(i_cmd, w_m, act)
+% current saturation by the current limit and by the bus voltage (back-EMF)
+emf = act.ke * w_m;
+lo = max(-act.Imax, (-act.vmax - emf)/act.R);
+hi = min( act.Imax, ( act.vmax - emf)/act.R);
+if lo > hi
+    i = min(max(-emf/act.R, -act.Imax), act.Imax);
+else
+    i = min(max(i_cmd, lo), hi);
+end
+v = act.R*i + emf;
+end
+
+function tau = gear_out(i, w_out, act)
+tau_em = act.N * act.kt * i;
+tau = tau_em - (act.tbd + (1 - act.eta)*abs(tau_em)) * tanh(w_out/act.wf);
+end
+
+function a = actuator(s, tau_req, qdd_ff, act)
+% Returns the torque the actuator applies to the knee (tau_knee), the inertia
+% it adds rigidly to the knee (J_knee), extra state derivatives, current and
+% gearbox-output speed.
+a.J_knee = 0; a.dx_extra = zeros(0, 1); a.i = NaN;
+dq = s(4); a.w_out = dq;
+switch act.kind
+    case 'ideal'
+        a.tau_knee = tau_req;
+    case 'QDD'
+        tau_cmd = tau_req + act.J*qdd_ff;              % reflected-inertia feed-forward
+        a.i = drive(tau_cmd/act.k_eff, act.N*dq, act);
+        a.tau_knee = gear_out(a.i, dq, act);
+        a.J_knee = act.J;
+    case 'SEA'
+        q = s(2); x = s(5); dx = s(6);
+        d = x - q;
+        tau_s = act.k*d + act.bs*(dx - dq);
+        if abs(d) > act.dmax                            % hard stop
+            tau_s = tau_s + sign(d)*20*act.k*(abs(d) - act.dmax);
+        end
+        tau_cmd = tau_req + act.K*(tau_req - tau_s) - act.B*(dx - dq) + act.J*qdd_ff;
+        a.i = drive(tau_cmd/act.k_eff, act.N*dx, act);
+        tau_gear = gear_out(a.i, dx, act);
+        a.tau_knee = tau_s;
+        a.w_out = dx;
+        a.dx_extra = [dx; (tau_gear - tau_s)/act.J];
+end
+end
+
+function [w, tau] = envelope(act)
+% motoring torque-speed envelope at the gearbox output (current and voltage limits)
+wnl = act.vmax / (act.ke*act.N);
+w = linspace(0, wnl, 200);
+I = min(act.Imax, (act.vmax - act.ke*act.N*w)/act.R);
+tau = max(act.N*act.kt*I - (act.tbd + (1 - act.eta)*act.N*act.kt*I), 0);
 end
 
 %% ======================================================================
@@ -323,10 +530,21 @@ end
 %% ======================================================================
 function seg = run_segment(t0, t1, s0, phase, P, r, mp, evfun, max_step)
 opts = odeset('RelTol', 1e-8, 'AbsTol', 1e-10, 'MaxStep', max_step);
+if ~strcmp(mp.act.kind, 'ideal')
+    opts = odeset(opts, 'RelTol', 1e-7, 'AbsTol', 1e-9);   % as in the Python Stage 2
+end
 if ~isempty(evfun)
     opts = odeset(opts, 'Events', @(t, s) evfun(t, s, P, r));
 end
-[t, y, te] = ode45(@(t, s) rhs(t, s, phase, P, r, mp), [t0 t1], s0, opts);
+if strcmp(phase, 'hold') && ~strcmp(mp.act.kind, 'ideal')
+    % Stage 2 crouch: gearbox friction near zero speed makes the
+    % problem stiff, so use the stiff Rosenbrock solver (ode45 takes ~30x longer here)
+    opts = odeset(opts, 'RelTol', 1e-5, 'AbsTol', 1e-7);
+    [t, y] = ode23s(@(t, s) rhs(t, s, phase, P, r, mp), [t0 t1], s0, opts);
+    te = [];
+else
+    [t, y, te] = ode45(@(t, s) rhs(t, s, phase, P, r, mp), [t0 t1], s0, opts);
+end
 seg = struct('phase', phase, 'P', P, 't', t, 'y', y, 'hit', ~isempty(te));
 end
 
@@ -362,6 +580,7 @@ function segs = simulate_drop(r, mp)
 T = 1.5; hstep = 5e-4;
 q_td = knee_for_hip_height(mp.touchdown_height, r);
 s = [mp.touchdown_height + mp.drop_clearance; q_td; 0; 0];
+s = [s; actuator_init(s, r, mp.act)];
 P = struct('t0', 0, 'q_hold', q_td, 'ramp', 0);
 segs = run_segment(0, T, s, 'flight', P, r, mp, @ev_touchdown, hstep);
 if segs(end).hit
@@ -382,6 +601,7 @@ z_td = mp.touchdown_height;
 q_td = knee_for_hip_height(z_td, r);
 z_bot = z_td - mp.hop_stroke;
 s = standing_state(z_bot, r);
+s = [s; actuator_init(s, r, mp.act)];
 v_to = sqrt(2*r.g*mp.hop_apex_target)*1.05;
 t = 0; n = 0; segs = [];
 while n < mp.hop_count && t < Tmax
@@ -421,29 +641,39 @@ end
 
 function segs = simulate_crouch(r, mp)
 s = standing_state(mp.crouch_height, r);
+s = [s; actuator_init(s, r, mp.act)];
 P = struct('t0', 0, 'z_hold', mp.crouch_height, 'freq', mp.hold_freq, 'ramp', 0);
-segs = run_segment(0, mp.crouch_duration, s, 'hold', P, r, mp, [], 0.02);
+segs = run_segment(0, mp.crouch_duration, s, 'hold', P, r, mp, [], mp.act.crouch_step);
 end
 
 %% ======================================================================
 %% Outputs
 %% ======================================================================
-function o = outputs(segs, r)
-mp = motion_params();
-t = []; z = []; q = []; dz = []; dq = []; tau = []; Fn = [];
+function o = outputs(segs, r, mp)
+% Samples every solver point. tau = requested knee torque, tau_act = torque
+% the actuator actually applies to the knee, w_out = gearbox output speed.
+n = sum(arrayfun(@(g) numel(g.t), segs));
+[t, z, q, dz, dq, tau, tau_act, w_out, cur, Fn] = deal(zeros(n, 1));
+j = 0;
 for k = 1:numel(segs)
     sg = segs(k);
     for i = 1:numel(sg.t)
-        s = sg.y(i,:)';
-        tk = control(sg.t(i), s, sg.phase, sg.P, r, mp);
+        s = sg.y(i,:)'; j = j + 1;
+        [tk, qff] = control(sg.t(i), s, sg.phase, sg.P, r, mp);
+        a = actuator(s, tk, qff, mp.act);
         c = contact(s(1), s(2), s(3), s(4), r);
-        t(end+1) = sg.t(i); z(end+1) = s(1); q(end+1) = s(2); %#ok<AGROW>
-        dz(end+1) = s(3); dq(end+1) = s(4); tau(end+1) = tk; Fn(end+1) = c.Fn; %#ok<AGROW>
+        t(j) = sg.t(i); z(j) = s(1); q(j) = s(2); dz(j) = s(3); dq(j) = s(4);
+        tau(j) = tk; tau_act(j) = a.tau_knee; w_out(j) = a.w_out; cur(j) = a.i; Fn(j) = c.Fn;
     end
 end
 [t, iu] = unique(t, 'last');
-o = struct('t', t(:), 'z', z(iu)', 'q', q(iu)', 'dz', dz(iu)', 'dq', dq(iu)', ...
-           'tau', tau(iu)', 'Fn', Fn(iu)');
+o = struct('t', t, 'z', z(iu), 'q', q(iu), 'dz', dz(iu), 'dq', dq(iu), 'tau', tau(iu), ...
+           'tau_act', tau_act(iu), 'w_out', w_out(iu), 'i', cur(iu), 'Fn', Fn(iu));
+end
+
+function v = rms_t(t, x)
+% time-weighted RMS (solver steps are not uniform)
+v = sqrt(trapz(t, x.^2) / (t(end) - t(1)));
 end
 
 function [apex, rise] = hop_flights(o)
