@@ -50,6 +50,17 @@ os.environ.setdefault('OMNI_KIT_ACCEPT_EULA', 'YES')  # pip install: accept the 
 from isaacsim import SimulationApp  # noqa: E402  (must be created before other omni imports)
 app = SimulationApp({'headless': not args.gui})
 
+# SimulationApp start-up prepends Kit's bundled package folders to sys.path, and some of them
+# contain top-level modules with the same names as this repo's (e.g. cv2's config.py in
+# omni.pip.compute's prebundle). Put the repo root first again and drop any clashing module
+# already imported from elsewhere, so 'config', 'physics', ... resolve to this repository.
+_REPO_MODULES = ('config', 'physics', 'inverse_dynamics', 'actuators', 'comparison')
+sys.path[:] = [str(ROOT)] + [p for p in sys.path if Path(p or '.').resolve() != ROOT]
+for _name in _REPO_MODULES:
+    _mod = sys.modules.get(_name)
+    if _mod is not None and Path(getattr(_mod, '__file__', '') or '.').resolve().parent != ROOT:
+        del sys.modules[_name]
+
 import numpy as np                                  # noqa: E402
 import pandas as pd                                 # noqa: E402
 from pxr import Gf, UsdGeom, UsdPhysics, UsdShade, PhysxSchema, Sdf  # noqa: E402
