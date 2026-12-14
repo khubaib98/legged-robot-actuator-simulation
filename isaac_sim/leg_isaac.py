@@ -143,9 +143,15 @@ UsdShade.MaterialBindingAPI.Apply(foot.GetPrim()).Bind(
     foot_mat, UsdShade.Tokens.weakerThanDescendants, 'physics')
 
 # joints
+# PhysX articulations cannot have a prismatic joint to the world as their root joint (only a
+# fixed one, which makes the articulation fixed-base). So a massive anchor link is fixed to the
+# world and the rail is a prismatic joint anchor -> body; the rail is then an articulation DOF.
+anchor = rigid('/World/leg/anchor', 1.0, (0, 0, 0), (1e-3, 1e-3, 1e-3), z=0.0)
+fix = UsdPhysics.FixedJoint.Define(stage, '/World/leg/anchor_fix')
+fix.CreateBody1Rel().SetTargets([anchor.GetPath()])  # body0 empty = world
 rail = UsdPhysics.PrismaticJoint.Define(stage, '/World/leg/rail')
-rail.CreateAxisAttr('Z'); rail.CreateBody1Rel().SetTargets([body.GetPath()])  # body0 empty = world
-# world frame at the origin, body frame at the hip: rail position = hip height (authored Z_AUTHOR)
+rail.CreateAxisAttr('Z'); rail.CreateBody0Rel().SetTargets([anchor.GetPath()]); rail.CreateBody1Rel().SetTargets([body.GetPath()])
+# anchor frame at the origin, body frame at the hip: rail position = hip height (authored Z_AUTHOR)
 rail.CreateLocalPos0Attr(Gf.Vec3f(0, 0, 0)); rail.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
 # hip joint location = body origin; the body Xform is placed at the initial hip height below
 hip = UsdPhysics.RevoluteJoint.Define(stage, '/World/leg/hip')
@@ -173,7 +179,21 @@ app.update()  # let physics initialise (the Articulation getters/setters need a 
 
 # Articulation DOF states and targets are in radians / metres (USD drive attributes are in degrees).
 names = list(leg.dof_names)
-i_rail, i_hip, i_knee = (names.index(n) for n in ('rail', 'hip', 'knee'))
+print('[leg_isaac] articulation DOF names:', names)
+
+
+def dof_index(name):
+    """Index of a DOF by joint name; accepts full prim paths or names with a prefix/suffix."""
+    for i, n in enumerate(names):
+        if n == name or str(n).rstrip('/').split('/')[-1] == name:
+            return i
+    hits = [i for i, n in enumerate(names) if str(n).lower().endswith(name)]
+    if len(hits) == 1:
+        return hits[0]
+    raise RuntimeError(f"joint '{name}' not found among articulation DOFs {names}")
+
+
+i_rail, i_hip, i_knee = (dof_index(n) for n in ('rail', 'hip', 'knee'))
 
 mp = s1.MotionParams()
 q_td = knee_for_hip_height(mp.touchdown_height, r)
