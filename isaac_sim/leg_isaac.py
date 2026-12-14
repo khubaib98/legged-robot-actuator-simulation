@@ -50,16 +50,20 @@ os.environ.setdefault('OMNI_KIT_ACCEPT_EULA', 'YES')  # pip install: accept the 
 from isaacsim import SimulationApp  # noqa: E402  (must be created before other omni imports)
 app = SimulationApp({'headless': not args.gui})
 
-# SimulationApp start-up prepends Kit's bundled package folders to sys.path, and some of them
-# contain top-level modules with the same names as this repo's (e.g. cv2's config.py in
-# omni.pip.compute's prebundle). Put the repo root first again and drop any clashing module
-# already imported from elsewhere, so 'config', 'physics', ... resolve to this repository.
-_REPO_MODULES = ('config', 'physics', 'inverse_dynamics', 'actuators', 'comparison')
-sys.path[:] = [str(ROOT)] + [p for p in sys.path if Path(p or '.').resolve() != ROOT]
-for _name in _REPO_MODULES:
-    _mod = sys.modules.get(_name)
-    if _mod is not None and Path(getattr(_mod, '__file__', '') or '.').resolve().parent != ROOT:
-        del sys.modules[_name]
+# Kit puts its bundled packages on the import path in a way that wins over sys.path order
+# (cv2's own config.py in omni.pip.compute was imported as 'config'). So the repo modules are
+# loaded explicitly from their files, in dependency order, and registered in sys.modules
+# before anything imports them; later 'from config import ...' then finds these entries.
+import importlib.util  # noqa: E402
+
+for _name in ('config', 'physics', 'inverse_dynamics', 'actuators', 'comparison'):
+    sys.modules.pop(_name, None)
+    _spec = importlib.util.spec_from_file_location(_name, ROOT / f'{_name}.py')
+    _mod = importlib.util.module_from_spec(_spec)
+    sys.modules[_name] = _mod
+    _spec.loader.exec_module(_mod)
+    assert Path(_mod.__file__).resolve().parent == ROOT, _mod.__file__
+print('[leg_isaac] repo modules loaded from', ROOT)
 
 import numpy as np                                  # noqa: E402
 import pandas as pd                                 # noqa: E402
