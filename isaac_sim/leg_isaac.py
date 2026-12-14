@@ -42,6 +42,8 @@ parser.add_argument('--out', default=str(ROOT / 'isaac_sim' / 'out'))
 parser.add_argument('--device', choices=['cpu', 'cuda'], default='cpu',
                     help='physics device; CPU is the right choice for one small articulation')
 parser.add_argument('--gui', action='store_true', help='open the Isaac Sim window (default: headless)')
+parser.add_argument('--slow', type=float, default=1.0,
+                    help='GUI only: playback slow-down factor (1 = real time, 4 = four times slower)')
 args = parser.parse_args()
 
 import os  # noqa: E402
@@ -73,7 +75,9 @@ import isaacsim.core.experimental.utils.stage as stage_utils  # noqa: E402
 from isaacsim.core.experimental.objects import GroundPlane    # noqa: E402
 from isaacsim.core.experimental.prims import Articulation     # noqa: E402
 from isaacsim.core.simulation_manager import SimulationManager  # noqa: E402
-from isaacsim.core.rendering_manager import RenderingManager    # noqa: E402
+from isaacsim.core.rendering_manager import RenderingManager, ViewportManager  # noqa: E402
+from isaacsim.core.experimental.objects import DistantLight     # noqa: E402
+import time                                                     # noqa: E402
 
 from config import Robot, DROP_CLEARANCE            # noqa: E402
 from physics import hip_map, knee_for_hip_height, static_crouch   # noqa: E402
@@ -85,6 +89,8 @@ stage = stage_utils.get_current_stage(backend='usd')
 UsdGeom.SetStageMetersPerUnit(stage, 1.0)
 UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
 GroundPlane('/World/GroundPlane', positions=[0, 0, 0])
+if args.gui:
+    DistantLight('/World/Sun').set_intensities(2000)
 SimulationManager.setup_simulation(dt=args.dt, device=args.device)
 
 L1, L2, rf = r.thigh_length, r.shank_length, r.foot_radius
@@ -127,6 +133,28 @@ foot = UsdGeom.Sphere.Define(stage, '/World/leg/shank/foot')
 foot.CreateRadiusAttr(rf)
 foot.AddTranslateOp().Set(Gf.Vec3f(0, 0, -L2))
 UsdPhysics.CollisionAPI.Apply(foot.GetPrim())
+
+
+def visual(path, kind, size, z_offset, color):
+    """Visual-only shape (no CollisionAPI) attached to a link so the GUI shows it."""
+    if kind == 'box':
+        g = UsdGeom.Cube.Define(stage, path); g.CreateSizeAttr(1.0)
+        g.AddTranslateOp().Set(Gf.Vec3d(0, 0, z_offset)); g.AddScaleOp().Set(Gf.Vec3f(*size))
+    else:  # capsule along the link's Z axis
+        g = UsdGeom.Capsule.Define(stage, path); g.CreateAxisAttr('Z')
+        g.CreateRadiusAttr(size[0]); g.CreateHeightAttr(size[1])
+        g.AddTranslateOp().Set(Gf.Vec3d(0, 0, z_offset))
+    g.CreateDisplayColorAttr([Gf.Vec3f(*color)])
+
+
+if args.gui:
+    visual('/World/leg/body/vis', 'box', (0.12, 0.08, 0.06), 0.0, (0.2, 0.4, 0.8))
+    visual('/World/leg/thigh/vis', 'capsule', (0.015, L1 - 0.03), -L1 / 2, (0.85, 0.5, 0.1))
+    visual('/World/leg/shank/vis', 'capsule', (0.012, L2 - 0.024), -L2 / 2, (0.3, 0.7, 0.3))
+    foot.CreateDisplayColorAttr([Gf.Vec3f(0.8, 0.1, 0.1)])
+    post = UsdGeom.Cylinder.Define(stage, '/World/rail_post')   # static picture of the rail, no physics
+    post.CreateRadiusAttr(0.006); post.CreateHeightAttr(1.0); post.CreateAxisAttr('Z')
+    post.AddTranslateOp().Set(Gf.Vec3d(0, -0.06, 0.5)); post.CreateDisplayColorAttr([Gf.Vec3f(0.5, 0.5, 0.5)])
 
 # compliant contact roughly equivalent to the Hunt-Crossley pad (linearised at the static load)
 # A physics material only acts when it is a UsdShade.Material bound to the collider with
@@ -208,6 +236,19 @@ pos = np.zeros((1, len(names))); pos[0, i_rail] = z0; pos[0, i_hip] = SIGN * hip
 leg.set_dof_positions(pos)
 leg.set_dof_velocities(np.zeros_like(pos))
 
+render_every = 1
+if args.gui:
+    # side view of the x-z plane the leg moves in; render ~60 frames per simulated second
+    ViewportManager.set_camera_view('/OmniverseKit_Persp', eye=[0.0, 1.4, 0.35], target=[0.0, 0.0, 0.25])
+    render_every = max(1, round((1.0 / 60.0) / args.dt))
+    fabric = SimulationManager.is_fabric_enabled()
+    for _ in range(30):
+        RenderingManager.render()
+    print(f'[leg_isaac] GUI ready: playing {args.case}/{args.actuator} at {args.slow:g}x slow-down '
+          '(viewport: side view; right-drag/scroll to move the camera)')
+    time.sleep(2.0)
+    wall0 = time.perf_counter()
+
 # The same event-based motion laws as the Python reference, evaluated on Isaac states.
 from actuators import qdd_plant, sea_plant  # noqa: E402
 plant = None
@@ -249,9 +290,15 @@ for k in range(steps):
     # articulation API (radians); writing the USD drive attribute each step is not
     # guaranteed to reach the running PhysX scene.
     leg.set_dof_position_targets(np.array([[SIGN * hip_map(q, r)[0]]]), dof_indices=[i_hip])
-    SimulationManager.step()  # one physics step at args.dt, no rendering
-    if args.gui and k % 20 == 0:
-        RenderingManager.render()  # draw the viewport without stepping physics again
+    if args.gui and k % render_every == 0:
+        # push this step's poses to the renderer, draw, and wait to keep (slowed) real time
+        SimulationManager.step(update_fabric=fabric)
+        RenderingManager.render()
+        lag = wall0 + (t + args.dt) * args.slow - time.perf_counter()
+        if lag > 0:
+            time.sleep(lag)
+    else:
+        SimulationManager.step()  # one physics step at args.dt, no rendering
     rows.append(dict(time=t, phase=phase, hip_z=z, hip_v=dz, knee_q=q, knee_w=dq, knee_torque=tau, foot_clearance=clearance))
 
 df = pd.DataFrame(rows)
@@ -261,5 +308,10 @@ df['normal_force_momentum'] = m * np.gradient(df.hip_v, df.time) + m * r.gravity
 out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
 df.to_csv(out / f'isaac_{args.case}_{args.actuator}.csv', index=False)
 print('wrote', out / f'isaac_{args.case}_{args.actuator}.csv')
+if args.gui:
+    app_utils.pause()  # freeze the final pose; physics no longer advances
+    print('[leg_isaac] run finished; close the Isaac Sim window to exit')
+    while app.is_running():
+        app.update()
 app_utils.stop()
 app.close()
