@@ -11,7 +11,8 @@ Files:
   torque law (no double counting); SEA motor-side states are integrated in the script.
 * `isaac_sim/compare.py`: quantitative comparison (max and RMS differences of hip height, knee angle and torque) with the Python reference.
 
-To run (Isaac Sim 5.1 pip install, Python 3.11, Windows or Linux; see the Windows guide for setup).
+To run (Isaac Sim 6.2 pip install, Python 3.12, Windows or Linux). The script uses the 6.x Core Experimental API
+(SimulationManager, isaacsim.core.experimental.prims.Articulation); physics runs on the CPU by default (`--device cuda` to change).
 Run from the repository root with the Isaac Sim environment active; it needs `scipy` and `pandas`
 installed without upgrading Isaac Sim's numpy. Add `--gui` to open the viewer (default is headless).
 The hop case currently only holds a stance (the hop phase machine is not ported yet); drop and crouch are complete.
@@ -23,7 +24,5 @@ python isaac_sim/compare.py --case drop --actuator QDD
 ```
 Expected differences: PhysX uses a linear compliant contact (stiffness/damping) instead of the δ^1.5 Hunt-Crossley law and
 a velocity-level solver, so peak contact force and penetration will differ by tens of percent; body motion, knee torque and
-energy should agree closely in flight and in quasi-static stance. The script's API calls (World, Articulation, set_joint_efforts,
-UsdPhysics/PhysxSchema attributes) follow the Isaac Sim 5.0 documentation; the 'core' API family is marked deprecated in the 6.x
-documentation, so check the installed version first. Sign convention: a positive rotation about +Y moves a downward link towards −x,
+energy should agree closely in flight and in quasi-static stance. The script's API calls were checked against the Isaac Sim v6.2.0 source and standalone examples. Sign convention: a positive rotation about +Y moves a downward link towards −x,
 the opposite of the Python model, so the script converts joint states and efforts with SIGN = −1.

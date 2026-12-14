@@ -1,14 +1,16 @@
 """Isaac Sim model of the rail-constrained single leg (NOT EXECUTED in this repository's
 environment: no GPU / Isaac Sim installation was available. See isaac_sim/README.md).
 
-Target: Isaac Sim 5.x standalone Python (python.sh). APIs used:
-  * isaacsim.SimulationApp                          (standalone launcher)
-  * isaacsim.core.api.World                         (physics stepping)
-  * isaacsim.core.prims.Articulation                (joint state / efforts; Prims class
-                                                     recommended over SingleArticulation)
-  * pxr.UsdGeom / UsdPhysics / PhysxSchema          (model construction, USD physics schema)
-Check every call against the documentation of the installed version before relying on
-results; the 'core' API family is marked deprecated in Isaac Sim 6.x docs.
+Target: Isaac Sim 6.2 (pip install in a Python 3.12 venv, or python.bat of the zip install),
+using the Core Experimental API that replaces the deprecated isaacsim.core.api/World family:
+  * isaacsim.SimulationApp                               (standalone launcher)
+  * isaacsim.core.experimental.utils.stage / .app        (new stage, play/stop timeline)
+  * isaacsim.core.experimental.objects.GroundPlane       (ground)
+  * isaacsim.core.simulation_manager.SimulationManager   (physics dt, device, stepping)
+  * isaacsim.core.experimental.prims.Articulation        (DOF states / efforts / targets;
+                                                          getters return Warp arrays -> .numpy())
+  * pxr.UsdGeom / UsdPhysics / UsdShade / PhysxSchema    (model construction, USD physics schema)
+Calls were checked against the v6.2.0 source and standalone examples of github.com/isaac-sim/IsaacSim.
 
 Model
   world --(prismatic Z, passive)--> body (3.0 kg)
@@ -20,7 +22,7 @@ ARMATURE and is therefore NOT added again in the torque law; for SEA the motor-s
 state is integrated in this script (semi-implicit Euler at the physics rate).
 
 Run:
-  ./python.sh isaac_sim/leg_isaac.py --case drop --actuator QDD --out isaac_sim/out
+  python isaac_sim/leg_isaac.py --case drop --actuator QDD --out isaac_sim/out
 """
 import argparse
 import sys
@@ -37,6 +39,8 @@ parser.add_argument('--stiffness', type=float, default=300.0)
 parser.add_argument('--dt', type=float, default=1.0 / 2000.0)
 parser.add_argument('--duration', type=float, default=None)
 parser.add_argument('--out', default=str(ROOT / 'isaac_sim' / 'out'))
+parser.add_argument('--device', choices=['cpu', 'cuda'], default='cpu',
+                    help='physics device; CPU is the right choice for one small articulation')
 parser.add_argument('--gui', action='store_true', help='open the Isaac Sim window (default: headless)')
 args = parser.parse_args()
 
@@ -49,17 +53,24 @@ app = SimulationApp({'headless': not args.gui})
 import numpy as np                                  # noqa: E402
 import pandas as pd                                 # noqa: E402
 from pxr import Gf, UsdGeom, UsdPhysics, UsdShade, PhysxSchema, Sdf  # noqa: E402
-from isaacsim.core.api import World                 # noqa: E402
-from isaacsim.core.prims import Articulation        # noqa: E402
+import isaacsim.core.experimental.utils.app as app_utils      # noqa: E402
+import isaacsim.core.experimental.utils.stage as stage_utils  # noqa: E402
+from isaacsim.core.experimental.objects import GroundPlane    # noqa: E402
+from isaacsim.core.experimental.prims import Articulation     # noqa: E402
+from isaacsim.core.simulation_manager import SimulationManager  # noqa: E402
+from isaacsim.core.rendering_manager import RenderingManager    # noqa: E402
 
 from config import Robot, DROP_CLEARANCE            # noqa: E402
 from physics import hip_map, knee_for_hip_height, static_crouch   # noqa: E402
 import inverse_dynamics as s1                       # noqa: E402
 
 r = Robot()
-world = World(physics_dt=args.dt, rendering_dt=args.dt * 20, stage_units_in_meters=1.0)
-stage = world.stage
-world.scene.add_default_ground_plane()
+stage_utils.create_new_stage()
+stage = stage_utils.get_current_stage(backend='usd')
+UsdGeom.SetStageMetersPerUnit(stage, 1.0)
+UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.z)
+GroundPlane('/World/GroundPlane', positions=[0, 0, 0])
+SimulationManager.setup_simulation(dt=args.dt, device=args.device)
 
 L1, L2, rf = r.thigh_length, r.shank_length, r.foot_radius
 
@@ -67,7 +78,7 @@ L1, L2, rf = r.thigh_length, r.shank_length, r.foot_radius
 # All links are AUTHORED with the leg straight (hip = knee = 0) and the hip at Z_AUTHOR, so
 # every joint's two local frames coincide in the authored pose (PhysX otherwise snaps the
 # links together at the first step). The real initial state is set later through the
-# articulation API (set_joint_positions).
+# articulation API (set_dof_positions).
 Z_AUTHOR = 1.0
 
 
@@ -141,12 +152,12 @@ if args.actuator in ('QDD', 'SEA'):
     if args.actuator == 'QDD':
         PhysxSchema.PhysxJointAPI.Apply(knee.GetPrim()).CreateArmatureAttr(float(plant_p['reflected_inertia']))
 
-leg = Articulation(prim_paths_expr='/World/leg', name='leg')
-world.scene.add(leg)
-world.reset()
+leg = Articulation('/World/leg')
+app_utils.play()
+app.update()  # let physics initialise (the Articulation getters/setters need a playing timeline)
 
-# NOTE: USD revolute angles are in degrees for drive targets; Articulation joint states are radians.
-names = leg.dof_names
+# Articulation DOF states and targets are in radians / metres (USD drive attributes are in degrees).
+names = list(leg.dof_names)
 i_rail, i_hip, i_knee = (names.index(n) for n in ('rail', 'hip', 'knee'))
 
 mp = s1.MotionParams()
@@ -159,8 +170,8 @@ elif args.case == 'crouch':
 else:
     eq = static_crouch(mp.touchdown_height - mp.hop_stroke, r); z0, q0 = mp.touchdown_height - mp.hop_stroke, eq['q']; duration = args.duration or 6.0
 pos = np.zeros((1, len(names))); pos[0, i_rail] = z0; pos[0, i_hip] = SIGN * hip_map(q0, r)[0]; pos[0, i_knee] = SIGN * q0
-leg.set_joint_positions(pos)
-leg.set_joint_velocities(np.zeros_like(pos))
+leg.set_dof_positions(pos)
+leg.set_dof_velocities(np.zeros_like(pos))
 
 # The same event-based motion laws as the Python reference, evaluated on Isaac states.
 from actuators import qdd_plant, sea_plant  # noqa: E402
@@ -177,7 +188,7 @@ steps = int(duration / args.dt)
 prev_vcom = None
 for k in range(steps):
     t = k * args.dt
-    qpos = leg.get_joint_positions()[0]; qvel = leg.get_joint_velocities()[0]
+    qpos = leg.get_dof_positions().numpy()[0]; qvel = leg.get_dof_velocities().numpy()[0]
     z, q, dz, dq = qpos[i_rail], SIGN * qpos[i_knee], qvel[i_rail], SIGN * qvel[i_knee]
     s = np.array([z, q, dz, dq])
     # simple phase machine for the drop (hop logic: see inverse_dynamics.simulate_hop)
@@ -198,13 +209,14 @@ for k in range(steps):
         sea_dx += (info['tau_gear'] - tau) / plant_p['reflected_inertia'] * args.dt
         sea_x += sea_dx * args.dt
     eff = np.zeros((1, len(names))); eff[0, i_knee] = SIGN * tau
-    leg.set_joint_efforts(eff)
+    leg.set_dof_efforts(eff)
     # ideal hip: position target follows the posture law alpha = h(q). Set through the
     # articulation API (radians); writing the USD drive attribute each step is not
     # guaranteed to reach the running PhysX scene.
-    tgt = leg.get_joint_positions().copy(); tgt[0, i_hip] = SIGN * hip_map(q, r)[0]
-    leg.set_joint_position_targets(tgt[:, [i_hip]], joint_indices=np.array([i_hip]))
-    world.step(render=False)
+    leg.set_dof_position_targets(np.array([[SIGN * hip_map(q, r)[0]]]), dof_indices=[i_hip])
+    SimulationManager.step()  # one physics step at args.dt, no rendering
+    if args.gui and k % 20 == 0:
+        RenderingManager.render()  # draw the viewport without stepping physics again
     rows.append(dict(time=t, phase=phase, hip_z=z, hip_v=dz, knee_q=q, knee_w=dq, knee_torque=tau, foot_clearance=clearance))
 
 df = pd.DataFrame(rows)
@@ -214,4 +226,5 @@ df['normal_force_momentum'] = m * np.gradient(df.hip_v, df.time) + m * r.gravity
 out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
 df.to_csv(out / f'isaac_{args.case}_{args.actuator}.csv', index=False)
 print('wrote', out / f'isaac_{args.case}_{args.actuator}.csv')
+app_utils.stop()
 app.close()
