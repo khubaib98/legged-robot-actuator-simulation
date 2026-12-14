@@ -37,15 +37,18 @@ parser.add_argument('--stiffness', type=float, default=300.0)
 parser.add_argument('--dt', type=float, default=1.0 / 2000.0)
 parser.add_argument('--duration', type=float, default=None)
 parser.add_argument('--out', default=str(ROOT / 'isaac_sim' / 'out'))
-parser.add_argument('--headless', action='store_true', default=True)
+parser.add_argument('--gui', action='store_true', help='open the Isaac Sim window (default: headless)')
 args = parser.parse_args()
 
+import os  # noqa: E402
+os.environ.setdefault('OMNI_KIT_ACCEPT_EULA', 'YES')  # pip install: accept the EULA non-interactively
+
 from isaacsim import SimulationApp  # noqa: E402  (must be created before other omni imports)
-app = SimulationApp({'headless': args.headless})
+app = SimulationApp({'headless': not args.gui})
 
 import numpy as np                                  # noqa: E402
 import pandas as pd                                 # noqa: E402
-from pxr import Gf, UsdGeom, UsdPhysics, PhysxSchema, Sdf  # noqa: E402
+from pxr import Gf, UsdGeom, UsdPhysics, UsdShade, PhysxSchema, Sdf  # noqa: E402
 from isaacsim.core.api import World                 # noqa: E402
 from isaacsim.core.prims import Articulation        # noqa: E402
 
@@ -61,8 +64,16 @@ world.scene.add_default_ground_plane()
 L1, L2, rf = r.thigh_length, r.shank_length, r.foot_radius
 
 
-def rigid(path, mass, com, inertia_diag, shape=None):
+# All links are AUTHORED with the leg straight (hip = knee = 0) and the hip at Z_AUTHOR, so
+# every joint's two local frames coincide in the authored pose (PhysX otherwise snaps the
+# links together at the first step). The real initial state is set later through the
+# articulation API (set_joint_positions).
+Z_AUTHOR = 1.0
+
+
+def rigid(path, mass, com, inertia_diag, z=0.0):
     xf = UsdGeom.Xform.Define(stage, path)
+    xf.AddTranslateOp().Set(Gf.Vec3d(0.0, 0.0, z))
     prim = xf.GetPrim()
     UsdPhysics.RigidBodyAPI.Apply(prim)
     m = UsdPhysics.MassAPI.Apply(prim)
@@ -77,34 +88,43 @@ def rigid(path, mass, com, inertia_diag, shape=None):
 # (positive angle rotates a downward link towards +x). Joint angles, velocities and
 # efforts are therefore converted with SIGN = -1 everywhere below.
 SIGN = -1.0
+UsdGeom.Xform.Define(stage, '/World/leg')  # articulation root
 small = 1e-6  # out-of-plane inertias are irrelevant in a planar motion; keep them small but positive
-body = rigid('/World/leg/body', r.body_mass, (0, 0, 0), (small, small, small))
-thigh = rigid('/World/leg/thigh', r.thigh_mass, (0, 0, -r.thigh_com), (small, r.thigh_inertia, small))
+body = rigid('/World/leg/body', r.body_mass, (0, 0, 0), (small, small, small), z=Z_AUTHOR)
+thigh = rigid('/World/leg/thigh', r.thigh_mass, (0, 0, -r.thigh_com), (small, r.thigh_inertia, small), z=Z_AUTHOR)
 m_d = r.shank_mass + r.foot_mass
 c_d = (r.shank_mass * r.shank_com + r.foot_mass * L2) / m_d          # composite CoM from knee
 I_d = (r.shank_inertia + r.foot_inertia + r.shank_mass * (r.shank_com - c_d) ** 2
        + r.foot_mass * (L2 - c_d) ** 2)                                # about composite CoM
-shank = rigid('/World/leg/shank', m_d, (0, 0, -c_d), (small, I_d, small))
+shank = rigid('/World/leg/shank', m_d, (0, 0, -c_d), (small, I_d, small), z=Z_AUTHOR - L1)
 foot = UsdGeom.Sphere.Define(stage, '/World/leg/shank/foot')
 foot.CreateRadiusAttr(rf)
 foot.AddTranslateOp().Set(Gf.Vec3f(0, 0, -L2))
 UsdPhysics.CollisionAPI.Apply(foot.GetPrim())
 
 # compliant contact roughly equivalent to the Hunt-Crossley pad (linearised at the static load)
-mat = UsdPhysics.MaterialAPI.Apply(foot.GetPrim())
+# A physics material only acts when it is a UsdShade.Material bound to the collider with
+# the 'physics' purpose (applying MaterialAPI to the collider itself does nothing).
+foot_mat = UsdShade.Material.Define(stage, '/World/Materials/foot')
+mat = UsdPhysics.MaterialAPI.Apply(foot_mat.GetPrim())
 mat.CreateStaticFrictionAttr(r.friction); mat.CreateDynamicFrictionAttr(r.friction); mat.CreateRestitutionAttr(0.0)
-pmat = PhysxSchema.PhysxMaterialAPI.Apply(foot.GetPrim())
+pmat = PhysxSchema.PhysxMaterialAPI.Apply(foot_mat.GetPrim())
 delta0 = (r.total_mass * r.gravity / r.ground_stiffness) ** (2 / 3)
 k_lin = 1.5 * r.ground_stiffness * np.sqrt(delta0)
 pmat.CreateCompliantContactStiffnessAttr(float(k_lin))
 pmat.CreateCompliantContactDampingAttr(float(r.ground_damping * k_lin * delta0))
+UsdShade.MaterialBindingAPI.Apply(foot.GetPrim()).Bind(
+    foot_mat, UsdShade.Tokens.weakerThanDescendants, 'physics')
 
 # joints
 rail = UsdPhysics.PrismaticJoint.Define(stage, '/World/leg/rail')
 rail.CreateAxisAttr('Z'); rail.CreateBody1Rel().SetTargets([body.GetPath()])  # body0 empty = world
+# world frame at the origin, body frame at the hip: rail position = hip height (authored Z_AUTHOR)
+rail.CreateLocalPos0Attr(Gf.Vec3f(0, 0, 0)); rail.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
 # hip joint location = body origin; the body Xform is placed at the initial hip height below
 hip = UsdPhysics.RevoluteJoint.Define(stage, '/World/leg/hip')
 hip.CreateAxisAttr('Y'); hip.CreateBody0Rel().SetTargets([body.GetPath()]); hip.CreateBody1Rel().SetTargets([thigh.GetPath()])
+hip.CreateLocalPos0Attr(Gf.Vec3f(0, 0, 0)); hip.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
 knee = UsdPhysics.RevoluteJoint.Define(stage, '/World/leg/knee')
 knee.CreateAxisAttr('Y'); knee.CreateBody0Rel().SetTargets([thigh.GetPath()]); knee.CreateBody1Rel().SetTargets([shank.GetPath()])
 knee.CreateLocalPos0Attr(Gf.Vec3f(0, 0, -L1)); knee.CreateLocalPos1Attr(Gf.Vec3f(0, 0, 0))
@@ -140,6 +160,7 @@ else:
     eq = static_crouch(mp.touchdown_height - mp.hop_stroke, r); z0, q0 = mp.touchdown_height - mp.hop_stroke, eq['q']; duration = args.duration or 6.0
 pos = np.zeros((1, len(names))); pos[0, i_rail] = z0; pos[0, i_hip] = SIGN * hip_map(q0, r)[0]; pos[0, i_knee] = SIGN * q0
 leg.set_joint_positions(pos)
+leg.set_joint_velocities(np.zeros_like(pos))
 
 # The same event-based motion laws as the Python reference, evaluated on Isaac states.
 from actuators import qdd_plant, sea_plant  # noqa: E402
@@ -178,8 +199,11 @@ for k in range(steps):
         sea_x += sea_dx * args.dt
     eff = np.zeros((1, len(names))); eff[0, i_knee] = SIGN * tau
     leg.set_joint_efforts(eff)
-    # ideal hip: position target follows the posture law alpha = h(q) (drive target in degrees)
-    hip_drive.CreateTargetPositionAttr().Set(float(np.degrees(SIGN * hip_map(q, r)[0])))
+    # ideal hip: position target follows the posture law alpha = h(q). Set through the
+    # articulation API (radians); writing the USD drive attribute each step is not
+    # guaranteed to reach the running PhysX scene.
+    tgt = leg.get_joint_positions().copy(); tgt[0, i_hip] = SIGN * hip_map(q, r)[0]
+    leg.set_joint_position_targets(tgt[:, [i_hip]], joint_indices=np.array([i_hip]))
     world.step(render=False)
     rows.append(dict(time=t, phase=phase, hip_z=z, hip_v=dz, knee_q=q, knee_w=dq, knee_torque=tau, foot_clearance=clearance))
 
