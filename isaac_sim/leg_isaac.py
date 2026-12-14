@@ -80,7 +80,7 @@ from isaacsim.core.experimental.objects import DistantLight     # noqa: E402
 import time                                                     # noqa: E402
 
 from config import Robot, DROP_CLEARANCE            # noqa: E402
-from physics import hip_map, knee_for_hip_height, static_crouch   # noqa: E402
+from physics import hip_map, knee_for_hip_height, static_crouch, com_state   # noqa: E402
 import inverse_dynamics as s1                       # noqa: E402
 
 r = Robot()
@@ -258,7 +258,17 @@ elif args.actuator == 'SEA':
     plant = sea_plant(plant_p, args.stiffness)
 sea_x = q0; sea_dx = 0.0
 
-phase, P = ('flight', dict(t0=0.0, q_hold=q0)) if args.case == 'drop' else ('hold', dict(t0=0.0, z_hold=z0, freq=mp.hold_frequency, ramp=0.0))
+if args.case == 'drop':
+    phase, P = 'flight', dict(t0=0.0, q_hold=q0)
+elif args.case == 'hop':
+    # same event-based hop as inverse_dynamics.simulate_hop: thrust -> lift (swing) -> apex ->
+    # fall -> compress -> thrust ..., with step-to-step regulation of the take-off speed
+    H = dict(z_td=mp.touchdown_height, q_td=q_td, z_bottom=z0, flights=0, com_lo=None,
+             v_to=float(np.sqrt(2 * r.gravity * mp.hop_apex_target) * 1.05))
+    phase, P = 'thrust', dict(t0=0.0, z_to=H['z_td'], v_to=H['v_to'], ramp=mp.force_ramp)
+else:
+    phase, P = 'hold', dict(t0=0.0, z_hold=z0, freq=mp.hold_frequency, ramp=0.0)
+hop_log = []
 rows = []
 steps = int(duration / args.dt)
 prev_vcom = None
@@ -273,6 +283,28 @@ for k in range(steps):
         phase, P = 'compress', dict(t0=t, z_stop=mp.touchdown_height - mp.drop_stroke, ramp=mp.force_ramp)
     elif args.case == 'drop' and phase == 'compress' and dz > -0.02:
         phase, P = 'recover', dict(t0=t, z_hold=mp.stand_height, freq=mp.recover_frequency, ramp=0.0)
+    elif args.case == 'hop':
+        if phase == 'thrust' and z >= H['z_td']:
+            phase, P = 'lift', dict(t0=t, swing=(mp.swing_time, q, dq, H['q_td'])); H['com_lo'] = None
+        elif phase == 'lift':
+            if H['com_lo'] is None and clearance > 0:
+                H['com_lo'] = com_state(z, q, dz, dq, r)[0]          # CoM at actual lift-off
+            if dz <= 0:                                              # apex
+                com_rise = com_state(z, q, dz, dq, r)[0] - (H['com_lo'] if H['com_lo'] is not None else np.inf)
+                H['flights'] += 1
+                hop_log.append(dict(flight=H['flights'], time=t, v_to=H['v_to'],
+                                    apex_clearance=clearance, com_rise=com_rise))
+                print(f"[leg_isaac] hop {H['flights']}: foot apex {clearance:.3f} m, CoM rise {com_rise:.3f} m")
+                err = min(clearance - mp.hop_apex_target, com_rise - mp.hop_com_target)
+                H['v_to'] = float(np.clip(H['v_to'] - mp.apex_gain * err * r.gravity / max(H['v_to'], 0.3), 0.3, 4.0))
+                phase, P = 'fall', dict(t0=t, swing=(0.05, q, dq, H['q_td']))
+        elif phase == 'fall' and clearance <= 0:
+            phase, P = 'compress', dict(t0=t, z_stop=H['z_bottom'], ramp=mp.force_ramp)
+        elif phase == 'compress' and dz > -0.02:
+            if H['flights'] >= mp.hop_count:
+                phase, P = 'recover', dict(t0=t, z_hold=mp.stand_height, freq=mp.recover_frequency, ramp=0.0)
+            else:
+                phase, P = 'thrust', dict(t0=t, z_to=H['z_td'], v_to=H['v_to'], ramp=0.0)
     tau_d, qdd = s1.control(t, s, phase, P, r)
     if plant is None:
         tau = tau_d
@@ -308,6 +340,10 @@ df['normal_force_momentum'] = m * np.gradient(df.hip_v, df.time) + m * r.gravity
 out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
 df.to_csv(out / f'isaac_{args.case}_{args.actuator}.csv', index=False)
 print('wrote', out / f'isaac_{args.case}_{args.actuator}.csv')
+if hop_log:
+    pd.DataFrame(hop_log).to_csv(out / f'isaac_hop_{args.actuator}_flights.csv', index=False)
+    ok = sum(h['apex_clearance'] >= 0.10 and h['com_rise'] >= 0.10 for h in hop_log)
+    print(f'[leg_isaac] {len(hop_log)} hops, {ok} meet foot apex and CoM rise >= 0.10 m')
 if args.gui:
     app_utils.pause()  # freeze the final pose; physics no longer advances
     print('[leg_isaac] run finished; close the Isaac Sim window to exit')

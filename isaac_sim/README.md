@@ -15,7 +15,7 @@ To run (Isaac Sim 6.2 pip install, Python 3.12, Windows or Linux). The script us
 (SimulationManager, isaacsim.core.experimental.prims.Articulation); physics runs on the CPU by default (`--device cuda` to change).
 Run from the repository root with the Isaac Sim environment active; it needs `scipy` and `pandas`
 installed without upgrading Isaac Sim's numpy. Add `--gui` to open the viewer (default is headless).
-The hop case currently only holds a stance (the hop phase machine is not ported yet); drop and crouch are complete.
+All three cases are ported: drop, hop (same event-based phase machine and take-off speed regulation as inverse_dynamics.simulate_hop; per-hop apex and CoM rise are printed and written to isaac_hop_<actuator>_flights.csv) and crouch.
 ```
 python isaac_sim/leg_isaac.py --case drop --actuator ideal
 python isaac_sim/leg_isaac.py --case drop --actuator QDD --candidate AK70-9_V3_KV60
