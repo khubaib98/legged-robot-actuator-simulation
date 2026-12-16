@@ -32,7 +32,7 @@ The result does not hinge on the weights. A stiff SEA (1200 to 4800 Nm/rad) wins
   - the three client tests (drop 0.30 m, hops ≥ 0.10 m, crouch 60 s);
   - use-case variations: drops from 0.20 and 0.40 m, drops on a soft and a hard floor, and hops ≥ 0.15 m.
 
-  That is 28 runs per design set. Every design passed every run.
+  That is 8 runs per design, 56 in total. Every design passed every run.
 - **Decision:**
   - Gates: mass ≤ 0.80 kg, all client tests passed, no spring hard-stop contact. SEA k = 150 fails on mass (0.800 kg, zero margin).
   - Scoring: nine weighted criteria, each tied to a source in the review: torque margin, landing force, impact mitigation, gearbox shock, heat, energy per hop, torque tracking, mass and robustness.
