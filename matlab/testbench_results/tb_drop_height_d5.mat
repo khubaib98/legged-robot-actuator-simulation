@@ -1,0 +1,306 @@
+# Created by Octave 8.4.0, Wed Dec 16 11:56:04 2026 UTC <root@vm>
+# name: res
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 4
+# name: design
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 3
+# name: name
+# type: sq_string
+# elements: 1
+# length: 10
+SEA k=1200
+
+
+# name: kind
+# type: sq_string
+# elements: 1
+# length: 3
+SEA
+
+
+# name: k
+# type: scalar
+1200
+
+
+
+
+# name: mass
+# type: scalar
+0.66000019753086425
+
+
+# name: group
+# type: sq_string
+# elements: 1
+# length: 11
+drop_height
+
+
+# name: m
+# type: cell
+# rows: 1
+# columns: 2
+# name: <cell-element>
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 23
+# name: test
+# type: sq_string
+# elements: 1
+# length: 4
+drop
+
+
+# name: label
+# type: sq_string
+# elements: 1
+# length: 11
+drop 0.20 m
+
+
+# name: pass
+# type: bool
+1
+
+
+# name: hard_stop
+# type: bool
+0
+
+
+# name: error
+# type: null_sq_string
+# elements: 0
+
+
+# name: peak_req
+# type: scalar
+15.180712549241811
+
+
+# name: peak_act
+# type: scalar
+20.013522989693861
+
+
+# name: peak_flange
+# type: scalar
+20.013522989693861
+
+
+# name: track_rms
+# type: scalar
+1.2559423344446476
+
+
+# name: sat_ms
+# type: scalar
+0
+
+
+# name: peak_v
+# type: scalar
+7.0433113030248471
+
+
+# name: peak_grf
+# type: scalar
+125.26396265771285
+
+
+# name: peak_defl
+# type: scalar
+0.016677945373212877
+
+
+# name: imp_grf
+# type: scalar
+125.26396265771285
+
+
+# name: imp_flange
+# type: scalar
+20.013522989693861
+
+
+# name: rebounds
+# type: scalar
+0
+
+
+# name: min_hip
+# type: scalar
+0.20393490759144758
+
+
+# name: valid_hops
+# type: scalar
+NaN
+
+
+# name: E_hop
+# type: scalar
+NaN
+
+
+# name: I_rms_ratio
+# type: scalar
+NaN
+
+
+# name: cu_W
+# type: scalar
+NaN
+
+
+# name: hop_freq
+# type: scalar
+NaN
+
+
+# name: height_err
+# type: scalar
+NaN
+
+
+
+
+
+# name: <cell-element>
+# type: scalar struct
+# ndims: 2
+ 1 1
+# length: 23
+# name: test
+# type: sq_string
+# elements: 1
+# length: 4
+drop
+
+
+# name: label
+# type: sq_string
+# elements: 1
+# length: 11
+drop 0.40 m
+
+
+# name: pass
+# type: bool
+1
+
+
+# name: hard_stop
+# type: bool
+0
+
+
+# name: error
+# type: null_sq_string
+# elements: 0
+
+
+# name: peak_req
+# type: scalar
+26.329290658625457
+
+
+# name: peak_act
+# type: scalar
+33.797941436413694
+
+
+# name: peak_flange
+# type: scalar
+33.797941436413694
+
+
+# name: track_rms
+# type: scalar
+1.6036441822884564
+
+
+# name: sat_ms
+# type: scalar
+0
+
+
+# name: peak_v
+# type: scalar
+9.2975797071574569
+
+
+# name: peak_grf
+# type: scalar
+204.7301386111767
+
+
+# name: peak_defl
+# type: scalar
+0.028164906117154276
+
+
+# name: imp_grf
+# type: scalar
+204.7301386111767
+
+
+# name: imp_flange
+# type: scalar
+33.795970577931122
+
+
+# name: rebounds
+# type: scalar
+0
+
+
+# name: min_hip
+# type: scalar
+0.20103813947526364
+
+
+# name: valid_hops
+# type: scalar
+NaN
+
+
+# name: E_hop
+# type: scalar
+NaN
+
+
+# name: I_rms_ratio
+# type: scalar
+NaN
+
+
+# name: cu_W
+# type: scalar
+NaN
+
+
+# name: hop_freq
+# type: scalar
+NaN
+
+
+# name: height_err
+# type: scalar
+NaN
+
+
+
+
+
+
+
+
+

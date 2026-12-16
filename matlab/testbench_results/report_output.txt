@@ -1,0 +1,116 @@
+
+Bench tests (actuator alone)
+Design       torque BW [Hz]   foot eff. mass          IMF     LFB@10Hz
+QDD                     NaN         0.418 kg        0.880      29.2 Nm
+SEA k=150              30.0         0.164 kg        0.953      35.8 Nm
+SEA k=300              32.9         0.164 kg        0.953      32.2 Nm
+SEA k=600              46.5         0.164 kg        0.953      30.6 Nm
+SEA k=1200             65.7         0.164 kg        0.953      29.9 Nm
+SEA k=2400             92.9         0.164 kg        0.953      29.5 Nm
+SEA k=4800            131.4         0.164 kg        0.953      29.4 Nm
+(QDD torque bandwidth is set by the current loop, typically far above 100 Hz; not modelled.)
+
+Robot runs (AK70-9 V3 KV60). flange = torque carried by the gearbox output
+Run                Design       pass   pk req   pk act  pk flng imp flng   pk GRF  Isat ms
+drop 0.30 m        QDD             1     18.2     25.1     31.2     31.2      233      0.0
+drop 0.30 m        SEA k=150       1     26.3     30.4     30.4     24.6      175      0.0
+drop 0.30 m        SEA k=300       1     23.4     29.8     29.8     26.9      175      0.0
+drop 0.30 m        SEA k=600       1     21.7     28.0     28.0     27.5      168      0.0
+drop 0.30 m        SEA k=1200      1     20.6     26.7     26.7     26.7      164      0.0
+drop 0.30 m        SEA k=2400      1     19.9     25.8     25.8     25.8      160      0.0
+drop 0.30 m        SEA k=4800      1     19.4     25.1     25.1     25.1      165      0.0
+hops 0.10 m        QDD             1     15.3     19.1     22.4      NaN      163      0.0
+hops 0.10 m        SEA k=150       1     23.6     27.2     27.2      NaN      162      0.0
+hops 0.10 m        SEA k=300       1     20.1     25.7     25.7      NaN      156      0.0
+hops 0.10 m        SEA k=600       1     17.9     23.3     23.3      NaN      146      0.0
+hops 0.10 m        SEA k=1200      1     16.6     21.9     21.9      NaN      139      0.0
+hops 0.10 m        SEA k=2400      1     15.8     21.0     21.0      NaN      135      0.0
+hops 0.10 m        SEA k=4800      1     15.7     20.5     20.5      NaN      134      0.0
+crouch 60 s        QDD             1      6.4      7.1      6.6      NaN       35      0.0
+crouch 60 s        SEA k=150       1      6.4      6.5      6.5      NaN       35      0.0
+crouch 60 s        SEA k=300       1      6.4      6.5      6.5      NaN       35      0.0
+crouch 60 s        SEA k=600       1      6.4      6.5      6.5      NaN       35      0.0
+crouch 60 s        SEA k=1200      1      6.4      6.6      6.6      NaN       35      0.0
+crouch 60 s        SEA k=2400      1      6.4      6.6      6.6      NaN       35      0.0
+crouch 60 s        SEA k=4800      1      6.4      6.6      6.6      NaN       35      0.0
+drop 0.20 m        QDD             1     13.7     18.9     25.0     25.0      185      0.0
+drop 0.20 m        SEA k=150       1     18.5     21.5     21.5     18.0      126      0.0
+drop 0.20 m        SEA k=300       1     16.8     21.7     21.7     20.0      130      0.0
+drop 0.20 m        SEA k=600       1     15.8     20.7     20.7     20.5      127      0.0
+drop 0.20 m        SEA k=1200      1     15.2     20.0     20.0     20.0      125      0.0
+drop 0.20 m        SEA k=2400      1     14.8     19.6     19.6     19.6      125      0.0
+drop 0.20 m        SEA k=4800      1     14.5     19.8     19.8     19.8      134      0.0
+drop 0.40 m        QDD             1     22.9     31.4     37.0     37.0      277      0.0
+drop 0.40 m        SEA k=150       1     35.2     40.1     40.1     31.9      228     27.4
+drop 0.40 m        SEA k=300       1     30.8     38.6     38.6     34.3      224     13.9
+drop 0.40 m        SEA k=600       1     28.0     35.7     35.7     35.0      212      0.0
+drop 0.40 m        SEA k=1200      1     26.3     33.8     33.8     33.8      205      0.0
+drop 0.40 m        SEA k=2400      1     25.3     32.4     32.4     32.4      199      0.0
+drop 0.40 m        SEA k=4800      1     24.6     31.4     31.4     31.4      194      0.0
+drop, soft floor   QDD             1     18.3     24.8     30.9     30.9      213      0.0
+drop, soft floor   SEA k=150       1     26.0     30.3     30.3     24.3      179      0.0
+drop, soft floor   SEA k=300       1     23.4     30.4     30.4     27.0      183      0.0
+drop, soft floor   SEA k=600       1     21.8     29.1     29.1     28.5      180      0.0
+drop, soft floor   SEA k=1200      1     20.7     28.5     28.5     28.5      181      0.0
+drop, soft floor   SEA k=2400      1     20.1     28.4     28.4     28.4      184      0.0
+drop, soft floor   SEA k=4800      1     19.6     28.6     28.6     28.6      188      0.0
+drop, hard floor   QDD             1     18.9     25.5     62.1     62.1      491      0.0
+drop, hard floor   SEA k=150       1     26.5     30.3     30.3     24.9      171      0.0
+drop, hard floor   SEA k=300       1     23.5     29.3     29.3     26.5      170      0.0
+drop, hard floor   SEA k=600       1     21.6     27.2     27.2     26.5      171      0.9
+drop, hard floor   SEA k=1200      1     20.3     25.7     25.7     25.6      173      1.2
+drop, hard floor   SEA k=2400      1     19.5     31.2     31.2     31.2      216      1.2
+drop, hard floor   SEA k=4800      1     19.1     38.3     38.3     38.3      273      1.0
+hops 0.15 m        QDD             1     18.7     24.2     27.1      NaN      198      0.0
+hops 0.15 m        SEA k=150       1     36.6     41.1     41.1      NaN      241     17.1
+hops 0.15 m        SEA k=300       1     28.5     35.8     35.8      NaN      215      0.0
+hops 0.15 m        SEA k=600       1     24.6     31.5     31.5      NaN      194      0.0
+hops 0.15 m        SEA k=1200      1     22.3     29.0     29.0      NaN      182      0.0
+hops 0.15 m        SEA k=2400      1     20.9     27.3     27.3      NaN      174      0.0
+hops 0.15 m        SEA k=4800      1     20.0     26.2     26.2      NaN      168      0.0
+
+Criteria (raw values)
+                                 QDD   SEA k=150   SEA k=300   SEA k=600  SEA k=1200  SEA k=2400  SEA k=4800
+Torque margin [-]             -0.070      -0.040      -0.022       0.042       0.086       0.118       0.140
+Landing force [N]            362.160     176.622     179.281     174.429     172.490     188.052     219.205
+Impact mitigation (IMF) [-]       0.880       0.953       0.953       0.953       0.953       0.953       0.953
+Gearbox shock [Nm]            62.132      31.918      34.298      34.982      33.796      32.423      38.349
+Thermal (RMS current) [-]       1.036       1.091       1.071       1.061       1.055       1.050       1.046
+Energy per hop [J]            11.137      11.954      11.618      11.479      11.372      11.292      11.232
+Torque tracking [Nm]           1.624       1.652       1.812       1.617       1.564       1.572       1.604
+Mass [kg]                      0.570       0.800       0.720       0.680       0.660       0.650       0.645
+Robustness [-]                 1.000       1.000       1.000       1.000       1.000       1.000       1.000
+Passes gates                       1           0           1           1           1           1           1
+  SEA k=150 fails gates: mass 0.800 kg > 0.80; 
+
+Weighted score (default weights; only designs that pass the gates)
+  QDD         0.576
+  SEA k=150   excluded
+  SEA k=300   0.425
+  SEA k=600   0.646
+  SEA k=1200  0.767
+  SEA k=2400  0.828
+  SEA k=4800  0.826
+
+Winner share over 5000 random weight sets:
+  QDD           4.8 %
+  SEA k=300     0.0 %
+  SEA k=600     0.0 %
+  SEA k=1200    3.2 %
+  SEA k=2400   58.7 %
+  SEA k=4800   33.4 %
+One-at-a-time (each weight doubled):
+  Torque margin            -> SEA k=4800
+  Landing force            -> SEA k=2400
+  Impact mitigation (IMF)  -> SEA k=2400
+  Gearbox shock            -> SEA k=2400
+  Thermal (RMS current)    -> SEA k=4800
+  Energy per hop           -> SEA k=4800
+  Torque tracking          -> SEA k=2400
+  Mass                     -> SEA k=4800
+  Robustness               -> SEA k=2400
+Check with ratio-to-best normalisation instead of min-max: winner SEA k=2400
+
+PRELIMINARY RECOMMENDATION: SEA k=2400 (score 0.828, wins 59 % of random weightings).
+Best SEA: SEA k=2400 (score 0.828). QDD vs best SEA: landing force 362 vs 188 N, mass 0.57 vs 0.65 kg,
+  torque margin -7 % vs 12 %, RMS current / rated 1.04 vs 1.05, energy per hop 11.1 vs 11.3 J.
